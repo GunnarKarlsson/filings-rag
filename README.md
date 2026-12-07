@@ -1,6 +1,6 @@
 # Filings-RAG
 
-Local Q&A over real SEC **10-K** HTML filings. The long-term shape is RAG (chunk → embed → retrieve) with answers from a Chat Completions API. Right now the repo can download the corpus, build a section checklist, cut sections out of the HTML, split them into chunks, store chunks in SQLite, and embed them into a local **Qdrant** vector store on disk.
+Local Q&A over real SEC **10-K** HTML filings. The long-term shape is RAG (chunk → embed → retrieve) with answers from a Chat Completions API. Right now the repo can download the corpus, build a section checklist, cut sections out of the HTML, split them into chunks, store chunks in SQLite, embed them into a local **Qdrant** vector store on disk, and **retrieve** matching chunks for a query (no LLM yet).
 
 ## Requirements
 
@@ -64,7 +64,18 @@ SQLite only (skip vectors):
 uv run filings-rag ingest --skip-embed
 ```
 
-### 6. Start over (indexes only)
+### 6. Retrieve (local search, no LLM)
+
+After ingest has written vectors:
+
+```bash
+uv run filings-rag retrieve "net income" --company apple --top-k 5
+uv run filings-rag retrieve "data center revenue" --company nvidia
+```
+
+`--company` accepts a folder key (`apple`), a display-ish name (`Apple`), or a short alias (`aapl`, `msft`, `google`).
+
+### 7. Start over (indexes only)
 
 Clears the SQLite catalog and on-disk Qdrant data. Does **not** delete `data/10k/`.
 
@@ -73,7 +84,7 @@ uv run filings-rag clear-db
 uv run filings-rag ingest
 ```
 
-### 7. Run tests
+### 8. Run tests
 
 ```bash
 uv run pytest -q
@@ -87,6 +98,7 @@ For each local `10k.htm`:
 2. **Chunk** — split **each section** into one or more overlapping text **chunks** (~2400 characters, ~300 overlap). A short section is often one chunk; a long one (Risk Factors) becomes many.
 3. **Catalog** — store those chunks in SQLite (`data/indexes/catalog.sqlite`).
 4. **Embed** — turn each chunk into a local vector (`BAAI/bge-small-en-v1.5`, 384 dims) inside this project’s venv, and store vectors under `data/indexes/qdrant/`. Model weights cache under `data/indexes/models/`. “CPU” in logs means the laptop CPU runs the model in-process — not a remote service.
+5. **Retrieve** — embed the query (with the BGE query instruction), filter by company if asked, and return the top matching chunks from the on-disk Qdrant store. No Chat Completions call yet.
 
 Layout after download:
 
@@ -143,4 +155,4 @@ Prefer `uv.lock` as the install source of truth.
 
 ## What’s next
 
-Retrieve over the local Qdrant store, then grounded `ask` with citations.
+Grounded `ask` with Chat Completions and citations over the retrieved chunks.

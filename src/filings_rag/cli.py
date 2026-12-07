@@ -18,6 +18,7 @@ from filings_rag.config import (
 )
 from filings_rag.ingest import ingest_filings
 from filings_rag.parse import format_rows, list_filing_paths, parse_filing
+from filings_rag.retrieve import retrieve
 from filings_rag.store import (
     Catalog,
     ChunkVectorStore,
@@ -227,6 +228,60 @@ def ingest(
             f"qdrant:  upserted {result.vector_count} vector(s) "
             f"at {result.qdrant_location}"
         )
+
+
+@app.command("retrieve")
+def retrieve_cmd(
+    query: str = typer.Argument(..., help="Natural-language question or search phrase."),
+    company: str | None = typer.Option(
+        None,
+        "--company",
+        help="Company name, ticker, or data/10k/ key (filters search).",
+    ),
+    section: str | None = typer.Option(
+        None,
+        "--section",
+        help="Optional blueprint section id filter (fs_income, item_1a, …).",
+    ),
+    top_k: int = typer.Option(
+        5,
+        "--top-k",
+        min=1,
+        help="How many chunks to return.",
+    ),
+    preview: int = typer.Option(
+        280,
+        "--preview",
+        help="Max characters of chunk text to print (0 = full text).",
+    ),
+) -> None:
+    """Embed the query and search the local Qdrant store (no LLM)."""
+    try:
+        hits = retrieve(
+            query,
+            company=company,
+            section_id=section,
+            top_k=top_k,
+        )
+    except (FileNotFoundError, ValueError, ConnectionError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+
+    if not hits:
+        typer.echo("No matching chunks.")
+        raise typer.Exit(code=1)
+
+    for i, hit in enumerate(hits, start=1):
+        year = f" FY{hit.fiscal_year}" if hit.fiscal_year is not None else ""
+        typer.echo(
+            f"[{i}] score={hit.score:.4f}  {hit.company_key}{year}  "
+            f"{hit.section_id}  chunk={hit.chunk_index}"
+        )
+        typer.echo(f"    {hit.sec_url}")
+        text = hit.text if preview <= 0 else hit.text[:preview]
+        suffix = "…" if preview > 0 and len(hit.text) > preview else ""
+        typer.echo(f"    {text.replace(chr(10), ' ')}{suffix}")
+        typer.echo("")
 
 
 @app.command("clear-db")

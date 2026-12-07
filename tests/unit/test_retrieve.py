@@ -1,0 +1,98 @@
+"""Company resolve + dense retrieve tests (real local filings / indexes)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from filings_rag.config import EMBEDDING_CACHE_DIR, EMBEDDING_DIM, FILINGS_10K_DIR
+from filings_rag.embed import TextEmbedder
+from filings_rag.ingest import ingest_filings
+from filings_rag.retrieve import list_company_keys, resolve_company_key, retrieve
+from filings_rag.store.qdrant import ChunkVectorStore
+
+
+def test_list_company_keys_from_corpus() -> None:
+    keys = list_company_keys(FILINGS_10K_DIR)
+    if not keys:
+        pytest.fail("Need local 10-Ks; run ./scripts/download_10k.sh")
+    assert "apple" in keys
+    assert "nvidia" in keys
+
+
+def test_resolve_company_key_aliases() -> None:
+    assert resolve_company_key("apple") == "apple"
+    assert resolve_company_key("Apple") == "apple"
+    assert resolve_company_key("AAPL") == "apple"
+    assert resolve_company_key("google") == "google_alphabet"
+    assert resolve_company_key("msft") == "microsoft"
+
+
+def test_resolve_company_key_unknown() -> None:
+    with pytest.raises(ValueError, match="Unknown company"):
+        resolve_company_key("not_a_real_issuer_xyz")
+
+
+def test_embed_query_dimension() -> None:
+    vector = TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR).embed_query("net income")
+    assert len(vector) == EMBEDDING_DIM
+
+
+def test_retrieve_filtered_by_company(tmp_path: Path) -> None:
+    catalog = tmp_path / "catalog.sqlite"
+    qpath = tmp_path / "qdrant"
+    collection = "filings_chunks_retrieve_test"
+    ingest_filings(
+        catalog_path=catalog,
+        company="apple",
+        skip_embed=False,
+        qdrant_path=qpath,
+        qdrant_collection=collection,
+    )
+
+    hits = retrieve(
+        "net income",
+        company="apple",
+        top_k=5,
+        qdrant_path=qpath,
+        qdrant_collection=collection,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+    assert hits
+    assert len(hits) <= 5
+    assert all(h.company_key == "apple" for h in hits)
+    assert all(h.text for h in hits)
+    assert hits[0].score >= hits[-1].score
+
+    # Section filter should only return that section when present.
+    sectioned = retrieve(
+        "revenue",
+        company="aapl",
+        section_id="fs_income",
+        top_k=3,
+        qdrant_path=qpath,
+        qdrant_collection=collection,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+    assert sectioned
+    assert all(h.section_id == "fs_income" for h in sectioned)
+
+
+def test_qdrant_search_empty_filter_still_works(tmp_path: Path) -> None:
+    catalog = tmp_path / "catalog.sqlite"
+    qpath = tmp_path / "qdrant"
+    collection = "filings_chunks_search_test"
+    ingest_filings(
+        catalog_path=catalog,
+        company="nvidia",
+        skip_embed=False,
+        qdrant_path=qpath,
+        qdrant_collection=collection,
+    )
+    embedder = TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR)
+    vector = embedder.embed_query("data center revenue")
+    with ChunkVectorStore(path=qpath, collection=collection) as store:
+        hits = store.search(vector, top_k=3)
+    assert len(hits) == 3
+    assert hits[0][0] >= hits[-1][0]

@@ -151,6 +151,66 @@ class ChunkVectorStore:
         result = self._client.count(collection_name=self.collection, exact=True)
         return int(result.count)
 
+    def search(
+        self,
+        query_vector: list[float],
+        *,
+        top_k: int = 5,
+        company_key: str | None = None,
+        section_id: str | None = None,
+    ) -> list[tuple[float, dict[str, Any]]]:
+        """
+        Dense search. Returns (score, payload) pairs, highest score first.
+        """
+        from qdrant_client.http import models as qm
+
+        if top_k < 1:
+            raise ValueError("top_k must be >= 1")
+        self.ensure_collection()
+
+        must: list[qm.FieldCondition] = []
+        if company_key:
+            must.append(
+                qm.FieldCondition(
+                    key="company_key",
+                    match=qm.MatchValue(value=company_key),
+                )
+            )
+        if section_id:
+            must.append(
+                qm.FieldCondition(
+                    key="section_id",
+                    match=qm.MatchValue(value=section_id),
+                )
+            )
+        query_filter = qm.Filter(must=must) if must else None
+
+        # qdrant-client 1.20+: query_points; fall back to search if needed.
+        if hasattr(self._client, "query_points"):
+            response = self._client.query_points(
+                collection_name=self.collection,
+                query=query_vector,
+                query_filter=query_filter,
+                limit=top_k,
+                with_payload=True,
+            )
+            hits = response.points
+        else:
+            hits = self._client.search(
+                collection_name=self.collection,
+                query_vector=query_vector,
+                query_filter=query_filter,
+                limit=top_k,
+                with_payload=True,
+            )
+
+        out: list[tuple[float, dict[str, Any]]] = []
+        for hit in hits:
+            payload = dict(hit.payload or {})
+            score = float(hit.score) if hit.score is not None else 0.0
+            out.append((score, payload))
+        return out
+
     def health(self) -> QdrantStats:
         try:
             self._client.get_collections()

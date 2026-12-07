@@ -6,14 +6,17 @@ from pathlib import Path
 
 from filings_rag.config import EMBEDDING_CACHE_DIR, EMBEDDING_DIM, EMBEDDING_MODEL
 
+# bge-small-en-v1.5 retrieval instruction for queries (passages stay plain).
+_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+
 
 class TextEmbedder:
     """
-    Embed passage text for storage / similarity search.
+    Embed passage or query text for storage / similarity search.
 
     Runs entirely in-process in this project's venv. Weights are cached under
-    data/indexes/models/. Document chunks are embedded as-is; query-time
-    instruction prefixes belong in retrieve (Step 7).
+    data/indexes/models/. Passages are embedded as-is; queries use the BGE
+    instruction prefix.
     """
 
     def __init__(
@@ -44,9 +47,7 @@ class TextEmbedder:
     def dim(self) -> int:
         return EMBEDDING_DIM
 
-    def embed_passages(self, texts: list[str], *, batch_size: int = 32) -> list[list[float]]:
-        if not texts:
-            return []
+    def _encode(self, texts: list[str], *, batch_size: int) -> list[list[float]]:
         model = self._load()
         vectors = model.encode(
             texts,
@@ -61,3 +62,14 @@ class TextEmbedder:
                 f"got {len(out[0])}"
             )
         return out
+
+    def embed_passages(self, texts: list[str], *, batch_size: int = 32) -> list[list[float]]:
+        if not texts:
+            return []
+        return self._encode(texts, batch_size=batch_size)
+
+    def embed_query(self, query: str) -> list[float]:
+        text = query.strip()
+        if not text:
+            raise ValueError("query is empty")
+        return self._encode([f"{_QUERY_PREFIX}{text}"], batch_size=1)[0]
