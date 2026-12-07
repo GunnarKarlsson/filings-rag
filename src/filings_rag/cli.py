@@ -10,12 +10,20 @@ from filings_rag.blueprint.io import load_blueprint
 from filings_rag.config import (
     BLUEPRINT_PATH,
     CATALOG_PATH,
+    EMBEDDING_CACHE_DIR,
     FILINGS_10K_DIR,
     PROJECT_ROOT,
+    QDRANT_COLLECTION,
+    QDRANT_PATH,
 )
 from filings_rag.ingest import ingest_filings
 from filings_rag.parse import format_rows, list_filing_paths, parse_filing
-from filings_rag.store import Catalog, clear_catalog
+from filings_rag.store import (
+    Catalog,
+    ChunkVectorStore,
+    clear_catalog,
+    clear_vector_store,
+)
 
 app = typer.Typer(
     name="filings-rag",
@@ -31,7 +39,7 @@ def _root() -> None:
 
 @app.command()
 def status() -> None:
-    """Show package version, local 10-K corpus, and SQLite catalog counts."""
+    """Show corpus, SQLite catalog, and Qdrant vector store status."""
     filings = (
         sorted(FILINGS_10K_DIR.glob("*/*/10k.htm")) if FILINGS_10K_DIR.is_dir() else []
     )
@@ -40,6 +48,8 @@ def status() -> None:
     typer.echo(f"project_root: {PROJECT_ROOT}")
     typer.echo(f"filings_dir:  {FILINGS_10K_DIR}")
     typer.echo(f"catalog:      {CATALOG_PATH}")
+    typer.echo(f"qdrant:       {QDRANT_PATH}  collection={QDRANT_COLLECTION}")
+    typer.echo(f"embed_cache:  {EMBEDDING_CACHE_DIR}")
     if not filings:
         typer.echo("10-K corpus:  missing (run ./scripts/download_10k.sh)")
         raise typer.Exit(code=1)
@@ -60,7 +70,17 @@ def status() -> None:
                 f"last ingest:  mode={stats.last_run_mode} at {stats.last_run_at}"
             )
     else:
-        typer.echo("catalog DB:   missing (run: filings-rag ingest --skip-embed)")
+        typer.echo("catalog DB:   missing (run: filings-rag ingest [--skip-embed])")
+
+    with ChunkVectorStore(path=QDRANT_PATH) as store:
+        qstats = store.health()
+    if qstats.reachable:
+        typer.echo(
+            f"qdrant DB:    ok  points={qstats.points}"
+            + (f"  ({qstats.detail})" if qstats.detail else "")
+        )
+    else:
+        typer.echo(f"qdrant DB:    unavailable ({qstats.detail})")
 
 
 @app.command()
@@ -167,7 +187,7 @@ def ingest(
     skip_embed: bool = typer.Option(
         False,
         "--skip-embed",
-        help="Parse and chunk into SQLite only (required until embeddings land).",
+        help="Parse and chunk into SQLite only (skip local embeddings / Qdrant).",
     ),
     company: str | None = typer.Option(
         None,
@@ -185,22 +205,15 @@ def ingest(
         help="Checklist YAML used to parse sections before chunking.",
     ),
 ) -> None:
-    """Parse local 10-Ks, split into chunks, and write the SQLite catalog."""
-    if not skip_embed:
-        typer.echo(
-            "Embeddings are not wired yet. Re-run with --skip-embed "
-            "(parse → chunk → SQLite only).",
-            err=True,
-        )
-        raise typer.Exit(code=2)
+    """Parse local 10-Ks, chunk them, write SQLite; embed into Qdrant unless --skip-embed."""
     try:
         result = ingest_filings(
             blueprint_path=blueprint_path,
             catalog_path=catalog,
             company=company,
-            skip_embed=True,
+            skip_embed=skip_embed,
         )
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, ValueError, ConnectionError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
 
@@ -209,6 +222,11 @@ def ingest(
         f"chunks={result.chunk_count}"
     )
     typer.echo(f"catalog: {result.catalog_path}")
+    if result.vector_count is not None:
+        typer.echo(
+            f"qdrant:  upserted {result.vector_count} vector(s) "
+            f"at {result.qdrant_location}"
+        )
 
 
 @app.command("clear-db")
@@ -218,14 +236,25 @@ def clear_db(
         "--catalog",
         help="SQLite catalog path to delete.",
     ),
+    also_qdrant: bool = typer.Option(
+        True,
+        "--qdrant/--no-qdrant",
+        help="Also delete the on-disk Qdrant store under data/indexes/qdrant/.",
+    ),
 ) -> None:
-    """Delete the SQLite catalog so the next ingest starts empty. Leaves data/10k/ alone."""
+    """Delete SQLite catalog and local Qdrant data so the next ingest starts empty."""
     removed = clear_catalog(catalog)
     if not removed:
-        typer.echo(f"nothing to clear ({catalog} not present)")
-        return
-    for path in removed:
-        typer.echo(f"removed {path}")
+        typer.echo(f"catalog: nothing to clear ({catalog} not present)")
+    else:
+        for path in removed:
+            typer.echo(f"removed {path}")
+
+    if also_qdrant:
+        if clear_vector_store(QDRANT_PATH):
+            typer.echo(f"removed {QDRANT_PATH}")
+        else:
+            typer.echo(f"qdrant: nothing to clear ({QDRANT_PATH} not present)")
 
 
 def main() -> None:

@@ -10,3 +10,5 @@ dist/
 build/
 data/indexes/*.sqlite
 data/indexes/*.sqlite-*
+data/indexes/qdrant/
+data/indexes/models/

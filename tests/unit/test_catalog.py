@@ -69,11 +69,6 @@ def test_reingest_is_idempotent(catalog_path: Path) -> None:
         assert stats.last_run_mode == "skip_embed"
 
 
-def test_ingest_without_skip_embed_raises(catalog_path: Path) -> None:
-    with pytest.raises(ValueError, match="Embedding is not wired"):
-        ingest_filings(catalog_path=catalog_path, skip_embed=False)
-
-
 def test_clear_catalog_removes_db_files(catalog_path: Path) -> None:
     from filings_rag.store import clear_catalog
 
