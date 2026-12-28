@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from filings_rag.config import FILINGS_10K_DIR
@@ -67,3 +68,36 @@ def resolve_company_key(
     raise ValueError(
         f"Unknown company {name!r}. Known keys: {', '.join(keys)}"
     )
+
+
+def infer_company_key(
+    text: str,
+    *,
+    filings_dir: Path = FILINGS_10K_DIR,
+) -> str | None:
+    """
+    If the question names exactly one local company, return that company_key.
+
+    Ambiguous or unnamed questions return None so search stays unfiltered.
+    """
+    keys = list_company_keys(filings_dir)
+    if not keys or not text.strip():
+        return None
+
+    phrases: list[tuple[str, str]] = []
+    for key in keys:
+        phrases.append((key.replace("_", " "), key))
+        phrases.append((key, key))
+    for alias, key in _ALIASES.items():
+        if key in keys:
+            phrases.append((alias, key))
+
+    found: set[str] = set()
+    lowered = text.lower()
+    for phrase, key in sorted(phrases, key=lambda item: len(item[0]), reverse=True):
+        pattern = r"\b" + re.escape(phrase.lower()) + r"\b"
+        if re.search(pattern, lowered):
+            found.add(key)
+    if len(found) == 1:
+        return next(iter(found))
+    return None

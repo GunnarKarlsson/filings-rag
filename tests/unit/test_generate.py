@@ -1,0 +1,58 @@
+"""Prompt, citation post-check, and hedge helpers (no live LLM)."""
+
+from __future__ import annotations
+
+from filings_rag.generate.citations import (
+    citations_from_hits,
+    extract_citation_ids,
+    strip_invalid_citations,
+    valid_citation_ids,
+)
+from filings_rag.generate.prompt import build_messages, format_excerpts
+from filings_rag.retrieve.model import RetrievedChunk
+
+
+def _hit(n: int, *, text: str = "Net income was 100.") -> RetrievedChunk:
+    return RetrievedChunk(
+        score=0.8,
+        chunk_id=f"apple:acc:fs_income:{n}",
+        company_key="apple",
+        company_name="Apple",
+        accession_number="000032019326000026",
+        section_id="fs_income",
+        item="8",
+        chunk_index=n,
+        text=text,
+        sec_url="https://www.sec.gov/example.htm",
+        fiscal_year=2026,
+    )
+
+
+def test_prompt_includes_numbered_excerpts_and_question() -> None:
+    hits = [_hit(0, text="Total net sales 478,834"), _hit(1, text="Net income 132,175")]
+    messages = build_messages("What was Apple net income?", hits)
+    assert messages[0]["role"] == "system"
+    assert "only the numbered excerpts" in messages[0]["content"].lower()
+    user = messages[1]["content"]
+    assert "What was Apple net income?" in user
+    assert "[1]" in user and "[2]" in user
+    assert "Net income 132,175" in user
+    excerpts = format_excerpts(hits)
+    assert "fs_income" in excerpts
+
+
+def test_citation_ids_must_come_from_retrieved_set() -> None:
+    answer = "Net income was 132,175 [1]. Ignore [9] and also [2]."
+    assert extract_citation_ids(answer) == [1, 9, 2]
+    assert valid_citation_ids(answer, hit_count=2) == [1, 2]
+    cleaned = strip_invalid_citations(answer, hit_count=2)
+    assert "[9]" not in cleaned
+    assert "[1]" in cleaned and "[2]" in cleaned
+
+
+def test_citations_from_hits_maps_ids() -> None:
+    hits = (_hit(0), _hit(1))
+    citations = citations_from_hits([2], hits)
+    assert len(citations) == 1
+    assert citations[0].citation_id == 2
+    assert citations[0].chunk_id == hits[1].chunk_id

@@ -1,0 +1,138 @@
+"""Ask path with a mocked Chat Completions client (real retrieve indexes)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from filings_rag.cli import app
+from filings_rag.config import (
+    EMBEDDING_CACHE_DIR,
+    QDRANT_PATH,
+    MissingChatCompletionsConfig,
+    chat_completions_api_key,
+    chat_completions_api_url,
+    chat_completions_model,
+)
+from filings_rag.embed import TextEmbedder
+from filings_rag.generate import AnswerSupport, ask
+from filings_rag.generate.client import ChatCompletionsClient
+from filings_rag.retrieve import infer_company_key, retrieve
+
+
+class FakeCompleter:
+    model = "fake-completer"
+
+    def __init__(self, reply: str) -> None:
+        self.reply = reply
+        self.calls: list[list[dict[str, str]]] = []
+
+    def complete(self, messages: list[dict[str, str]]) -> str:
+        self.calls.append(messages)
+        return self.reply
+
+
+def test_infer_company_from_question() -> None:
+    assert infer_company_key("What net income did Apple report?") == "apple"
+    assert infer_company_key("NVIDIA data center revenue") == "nvidia"
+    assert infer_company_key("Compare Apple and Microsoft revenue") is None
+    assert infer_company_key("What was net income?") is None
+
+
+def test_ask_uses_retrieved_chunks_and_keeps_valid_citations() -> None:
+    if not QDRANT_PATH.exists():
+        pytest.fail("Need indexed vectors; run filings-rag ingest")
+
+    hits = retrieve(
+        "net income",
+        company="apple",
+        top_k=5,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+    if not hits:
+        pytest.fail("Need Apple vectors; run filings-rag ingest --company apple")
+
+    fake = FakeCompleter("Apple reported net income in the filing [1]. Also see [99].")
+    result = ask(
+        "What net income did Apple report in its 10-K filed in 2026?",
+        company="apple",
+        top_k=5,
+        completer=fake,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+    assert fake.calls
+    assert result.support == AnswerSupport.GROUNDED
+    assert result.company_key == "apple"
+    assert "[1]" in result.answer
+    assert "[99]" not in result.answer
+    assert result.citations
+    assert result.citations[0].citation_id == 1
+    assert result.citations[0].company_key == "apple"
+    retrieved_ids = {hit.chunk_id for hit in result.retrieved}
+    assert result.citations[0].chunk_id in retrieved_ids
+
+
+def test_ask_hedges_when_model_cites_nothing() -> None:
+    fake = FakeCompleter("Apple made a lot of money last year.")
+    result = ask(
+        "What net income did Apple report?",
+        company="apple",
+        completer=fake,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+    assert result.support == AnswerSupport.WEAK_EVIDENCE
+    assert result.citations == ()
+    assert "cite" in result.answer.lower()
+
+
+def test_missing_api_key_blocks_client_not_retrieve(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("CHAT_COMPLETIONS_API_KEY", raising=False)
+    empty = tmp_path / "empty.env"
+    empty.write_text("", encoding="utf-8")
+    monkeypatch.setattr("filings_rag.config.PROJECT_ROOT", tmp_path)
+    # load_dotenv reads PROJECT_ROOT / ".env"; point at a dir with no key file.
+    with pytest.raises(MissingChatCompletionsConfig):
+        chat_completions_api_key()
+
+    hits = retrieve(
+        "net income",
+        company="apple",
+        top_k=1,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+    assert hits
+
+
+def test_cli_ask_requires_key_when_unset(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("CHAT_COMPLETIONS_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_COMPLETIONS_API_URL", raising=False)
+    monkeypatch.delenv("CHAT_COMPLETIONS_MODEL", raising=False)
+    monkeypatch.setattr("filings_rag.config.PROJECT_ROOT", tmp_path)
+    result = CliRunner().invoke(
+        app,
+        ["ask", "What net income did Apple report?", "--company", "apple"],
+    )
+    assert result.exit_code == 1
+    combined = (result.stdout or "") + (result.stderr or "")
+    assert "CHAT_COMPLETIONS_API_KEY" in combined
+
+
+def test_client_reads_env_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CHAT_COMPLETIONS_API_KEY", "test-key-not-real")
+    monkeypatch.setenv(
+        "CHAT_COMPLETIONS_API_URL",
+        "https://example.test/v1/chat/completions",
+    )
+    monkeypatch.setenv("CHAT_COMPLETIONS_MODEL", "example-model")
+    client = ChatCompletionsClient()
+    assert client.api_key == "test-key-not-real"
+    assert client.api_url == "https://example.test/v1/chat/completions"
+    assert client.model == "example-model"
+    assert chat_completions_api_url() == "https://example.test/v1/chat/completions"
+    assert chat_completions_model() == "example-model"

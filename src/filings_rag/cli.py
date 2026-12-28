@@ -16,6 +16,8 @@ from filings_rag.config import (
     QDRANT_COLLECTION,
     QDRANT_PATH,
 )
+from filings_rag.config import ASK_TOP_K_DEFAULT, MissingChatCompletionsConfig
+from filings_rag.generate import ChatCompletionsError, ask, format_ask_result
 from filings_rag.ingest import ingest_filings
 from filings_rag.parse import format_rows, list_filing_paths, parse_filing
 from filings_rag.retrieve import retrieve
@@ -282,6 +284,70 @@ def retrieve_cmd(
         suffix = "…" if preview > 0 and len(hit.text) > preview else ""
         typer.echo(f"    {text.replace(chr(10), ' ')}{suffix}")
         typer.echo("")
+
+
+def _print_ask(
+    question: str,
+    *,
+    company: str | None,
+    top_k: int,
+) -> None:
+    try:
+        result = ask(question, company=company, top_k=top_k)
+    except MissingChatCompletionsConfig as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    except ChatCompletionsError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    except (FileNotFoundError, ValueError, ConnectionError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(format_ask_result(result), nl=False)
+
+
+@app.command("ask")
+def ask_cmd(
+    query: str | None = typer.Argument(
+        None,
+        help="Question about the local 10-K filings.",
+    ),
+    interactive: bool = typer.Option(
+        False,
+        "-i",
+        "--interactive",
+        help="Ask questions in a loop until a blank line or quit.",
+    ),
+    company: str | None = typer.Option(
+        None,
+        "--company",
+        help="Company name, ticker, or data/10k/ key (filters retrieve).",
+    ),
+    top_k: int = typer.Option(
+        ASK_TOP_K_DEFAULT,
+        "--top-k",
+        min=1,
+        help="How many chunks to retrieve before answering.",
+    ),
+) -> None:
+    """Retrieve locally, then answer with Chat Completions and citations."""
+    if interactive:
+        typer.echo("Ask a question (blank line or quit to exit).")
+        while True:
+            try:
+                line = input("> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                typer.echo("")
+                break
+            if not line or line.lower() in {"quit", "exit", "q"}:
+                break
+            _print_ask(line, company=company, top_k=top_k)
+        return
+
+    if query is None or not query.strip():
+        typer.echo("Provide a question, or use filings-rag ask -i.", err=True)
+        raise typer.Exit(code=1)
+    _print_ask(query, company=company, top_k=top_k)
 
 
 @app.command("clear-db")
