@@ -85,6 +85,12 @@ CHAT_COMPLETIONS_API_URL=...
 CHAT_COMPLETIONS_MODEL=...
 ```
 
+To hide Hugging Face / PyTorch load messages and show a one-line spinner while `ingest`, `retrieve`, or `ask` runs:
+
+```bash
+LOG_QUIET=true
+```
+
 Then:
 
 ```bash

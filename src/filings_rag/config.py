@@ -26,6 +26,7 @@ CHAT_COMPLETIONS_MODEL_ENV = "CHAT_COMPLETIONS_MODEL"
 ASK_TOP_K_DEFAULT = 5
 # Cosine scores from bge-small are typically well above this for on-topic hits.
 ASK_MIN_SCORE = 0.45
+LOG_QUIET_ENV = "LOG_QUIET"
 
 
 class MissingChatCompletionsConfig(RuntimeError):
@@ -78,3 +79,9 @@ def require_chat_completions_config() -> None:
     chat_completions_api_key()
     chat_completions_api_url()
     chat_completions_model()
+
+
+def log_quiet() -> bool:
+    """True when LOG_QUIET=true in the environment or .env."""
+    load_dotenv()
+    return os.environ.get(LOG_QUIET_ENV, "").strip().lower() == "true"

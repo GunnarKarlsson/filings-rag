@@ -20,6 +20,7 @@ from filings_rag.config import ASK_TOP_K_DEFAULT, MissingChatCompletionsConfig
 from filings_rag.generate import ChatCompletionsError, ask, format_ask_result
 from filings_rag.ingest import ingest_filings
 from filings_rag.parse import format_rows, list_filing_paths, parse_filing
+from filings_rag.quiet import apply_quiet_logging, processing
 from filings_rag.retrieve import retrieve
 from filings_rag.store import (
     Catalog,
@@ -38,6 +39,7 @@ app = typer.Typer(
 @app.callback()
 def _root() -> None:
     """Ask questions over local SEC 10-K filings (RAG + Chat Completions)."""
+    apply_quiet_logging()
 
 
 @app.command()
@@ -210,12 +212,13 @@ def ingest(
 ) -> None:
     """Parse local 10-Ks, chunk them, write SQLite; embed into Qdrant unless --skip-embed."""
     try:
-        result = ingest_filings(
-            blueprint_path=blueprint_path,
-            catalog_path=catalog,
-            company=company,
-            skip_embed=skip_embed,
-        )
+        with processing():
+            result = ingest_filings(
+                blueprint_path=blueprint_path,
+                catalog_path=catalog,
+                company=company,
+                skip_embed=skip_embed,
+            )
     except (FileNotFoundError, ValueError, ConnectionError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -259,12 +262,13 @@ def retrieve_cmd(
 ) -> None:
     """Embed the query and search the local Qdrant store (no LLM)."""
     try:
-        hits = retrieve(
-            query,
-            company=company,
-            section_id=section,
-            top_k=top_k,
-        )
+        with processing():
+            hits = retrieve(
+                query,
+                company=company,
+                section_id=section,
+                top_k=top_k,
+            )
     except (FileNotFoundError, ValueError, ConnectionError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -273,6 +277,7 @@ def retrieve_cmd(
         typer.echo("No matching chunks.")
         raise typer.Exit(code=1)
 
+    typer.echo("")
     for i, hit in enumerate(hits, start=1):
         year = f" FY{hit.fiscal_year}" if hit.fiscal_year is not None else ""
         typer.echo(
@@ -293,7 +298,8 @@ def _print_ask(
     top_k: int,
 ) -> None:
     try:
-        result = ask(question, company=company, top_k=top_k)
+        with processing():
+            result = ask(question, company=company, top_k=top_k)
     except MissingChatCompletionsConfig as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -303,6 +309,7 @@ def _print_ask(
     except (FileNotFoundError, ValueError, ConnectionError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
+    typer.echo("")
     typer.echo(format_ask_result(result), nl=False)
 
 

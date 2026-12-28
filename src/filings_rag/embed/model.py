@@ -31,8 +31,12 @@ class TextEmbedder:
 
     def _load(self):
         if self._model is None:
+            from filings_rag.quiet import apply_quiet_logging
+
+            apply_quiet_logging()
             from sentence_transformers import SentenceTransformer
 
+            apply_quiet_logging()
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             # device="cpu": run on the machine CPU inside this venv (not a remote
             # service). Avoids flaky MPS/CUDA paths on laptops.
