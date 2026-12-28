@@ -8,6 +8,7 @@ from filings_rag.generate.citations import (
     strip_invalid_citations,
     valid_citation_ids,
 )
+from filings_rag.generate.plaintext import to_plain_text
 from filings_rag.generate.prompt import build_messages, format_excerpts
 from filings_rag.retrieve.model import RetrievedChunk
 
@@ -33,6 +34,7 @@ def test_prompt_includes_numbered_excerpts_and_question() -> None:
     messages = build_messages("What was Apple net income?", hits)
     assert messages[0]["role"] == "system"
     assert "only the numbered excerpts" in messages[0]["content"].lower()
+    assert "plain text" in messages[0]["content"].lower()
     user = messages[1]["content"]
     assert "What was Apple net income?" in user
     assert "[1]" in user and "[2]" in user
@@ -56,3 +58,15 @@ def test_citations_from_hits_maps_ids() -> None:
     assert len(citations) == 1
     assert citations[0].citation_id == 2
     assert citations[0].chunk_id == hits[1].chunk_id
+
+
+def test_to_plain_text_strips_markdown_and_html() -> None:
+    raw = (
+        "NVIDIA reported net income of **$120,067 million** "
+        "for the fiscal year ended January 25, 2026 [2][3]."
+    )
+    cleaned = to_plain_text(raw)
+    assert "**" not in cleaned
+    assert "$120,067 million" in cleaned
+    assert "[2][3]" in cleaned
+    assert to_plain_text("<b>Net income</b> was 100.") == "Net income was 100."

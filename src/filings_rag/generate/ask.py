@@ -20,6 +20,7 @@ from filings_rag.generate.citations import (
 )
 from filings_rag.generate.client import ChatCompleter, ChatCompletionsClient
 from filings_rag.generate.model import AnswerSupport, AskResult
+from filings_rag.generate.plaintext import to_plain_text
 from filings_rag.generate.prompt import build_messages
 from filings_rag.retrieve import infer_company_key, resolve_company_key, retrieve
 
@@ -102,7 +103,7 @@ def ask(
     model_name = getattr(completer, "model", None) or chat_completions_model()
     messages = build_messages(text, hits, weak_evidence=False)
     raw = completer.complete(messages)
-    cleaned = strip_invalid_citations(raw, len(hits))
+    cleaned = to_plain_text(strip_invalid_citations(raw, len(hits)))
     cited_ids = valid_citation_ids(cleaned, len(hits))
     if not cited_ids:
         return AskResult(

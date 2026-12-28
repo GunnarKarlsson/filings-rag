@@ -14,6 +14,7 @@ Rules:
 - Cite every factual claim with the excerpt numbers, like [1] or [2][3].
 - Use only citation numbers that appear in the excerpts.
 - Copy figures as they appear in the excerpts.
+- Write plain text only. Do not use Markdown or HTML (no **, no headings, no tags).
 - If the excerpts do not contain enough information, say you cannot answer from
   the retrieved filing text. Do not invent numbers.
 """

@@ -54,7 +54,9 @@ def test_ask_uses_retrieved_chunks_and_keeps_valid_citations() -> None:
     if not hits:
         pytest.fail("Need Apple vectors; run filings-rag ingest --company apple")
 
-    fake = FakeCompleter("Apple reported net income in the filing [1]. Also see [99].")
+    fake = FakeCompleter(
+        "Apple reported **net income** in the filing [1]. Also see [99]."
+    )
     result = ask(
         "What net income did Apple report in its 10-K filed in 2026?",
         company="apple",
@@ -67,6 +69,8 @@ def test_ask_uses_retrieved_chunks_and_keeps_valid_citations() -> None:
     assert result.company_key == "apple"
     assert "[1]" in result.answer
     assert "[99]" not in result.answer
+    assert "**" not in result.answer
+    assert "net income" in result.answer
     assert result.citations
     assert result.citations[0].citation_id == 1
     assert result.citations[0].company_key == "apple"
