@@ -4,7 +4,7 @@
 set -euo pipefail
 
 PROJECT_ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-COMPANY_LIST="${1:-$PROJECT_ROOT_DIR/companies/companies_list.txt}"
+COMPANY_LIST="${1:-$PROJECT_ROOT_DIR/companies/companies_list.yaml}"
 DESTINATION_DIR="$PROJECT_ROOT_DIR/data/10k"
 # SEC fair-access: identify the project and include a contact email.
 USER_AGENT="FilingsRAG research filings-rag@example.com"
@@ -16,69 +16,41 @@ fi
 
 mkdir -p "$DESTINATION_DIR"
 
-sanitize_key() {
-  local raw="$1"
-  # Strip leading #/whitespace, trailing : or ;, whitespace
-  raw="$(echo "$raw" | sed -E 's/^[[:space:]]*#?[[:space:]]*//; s/[[:space:]]*[:;][[:space:]]*$//; s/^[[:space:]]+//; s/[[:space:]]+$//')"
-  # Path-safe: slashes and spaces → underscore
-  echo "$raw" | tr '/ ' '_' | tr -cd '[:alnum:]_-' | tr '[:upper:]' '[:lower:]'
-}
-
-company_key=""
 count=0
-
-while IFS= read -r line || [[ -n "$line" ]]; do
-  # Skip blank lines
-  if [[ -z "${line//[[:space:]]/}" ]]; then
-    continue
+while IFS=$'\t' read -r company_key url; do
+  if [[ -z "$company_key" || -z "$url" ]]; then
+    echo "Company list row is missing key or url" >&2
+    exit 1
   fi
 
-  # Label line: "nvidia:", "# apple:", "amazon;", "# google/alphabet:"
-  if [[ "$line" =~ ^[[:space:]]*#?[[:space:]]*[^[:space:]#].*[:\;][[:space:]]*$ ]]; then
-    company_key="$(sanitize_key "$line")"
-    if [[ -z "$company_key" ]]; then
-      echo "Could not parse company label: $line" >&2
-      exit 1
-    fi
-    continue
+  # .../data/{cik}/{accession}/{filename}
+  if [[ ! "$url" =~ /Archives/edgar/data/([^/]+)/([^/]+)/([^/]+)$ ]]; then
+    echo "Unrecognized EDGAR URL shape: $url" >&2
+    exit 1
+  fi
+  cik="${BASH_REMATCH[1]}"
+  accession="${BASH_REMATCH[2]}"
+  primary_document="${BASH_REMATCH[3]}"
+
+  dest_dir="$DESTINATION_DIR/$company_key/$accession"
+  dest_htm="$dest_dir/10k.htm"
+  dest_meta="$dest_dir/meta.json"
+  mkdir -p "$dest_dir"
+
+  echo "Fetching $company_key ← $url"
+  curl -fsSL \
+    -A "$USER_AGENT" \
+    -o "$dest_htm" \
+    "$url"
+
+  # Reject empty / obvious error pages
+  size="$(wc -c < "$dest_htm" | tr -d ' ')"
+  if [[ "$size" -lt 10000 ]]; then
+    echo "Download looks too small (${size} bytes) for $company_key — check User-Agent / URL" >&2
+    exit 1
   fi
 
-  # URL line
-  if [[ "$line" =~ ^[[:space:]]*https:// ]]; then
-    url="$(echo "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
-    if [[ -z "$company_key" ]]; then
-      echo "URL without preceding company label: $url" >&2
-      exit 1
-    fi
-
-    # .../data/{cik}/{accession}/{filename}
-    if [[ ! "$url" =~ /Archives/edgar/data/([^/]+)/([^/]+)/([^/]+)$ ]]; then
-      echo "Unrecognized EDGAR URL shape: $url" >&2
-      exit 1
-    fi
-    cik="${BASH_REMATCH[1]}"
-    accession="${BASH_REMATCH[2]}"
-    primary_document="${BASH_REMATCH[3]}"
-
-    dest_dir="$DESTINATION_DIR/$company_key/$accession"
-    dest_htm="$dest_dir/10k.htm"
-    dest_meta="$dest_dir/meta.json"
-    mkdir -p "$dest_dir"
-
-    echo "Fetching $company_key ← $url"
-    curl -fsSL \
-      -A "$USER_AGENT" \
-      -o "$dest_htm" \
-      "$url"
-
-    # Reject empty / obvious error pages
-    size="$(wc -c < "$dest_htm" | tr -d ' ')"
-    if [[ "$size" -lt 10000 ]]; then
-      echo "Download looks too small (${size} bytes) for $company_key — check User-Agent / URL" >&2
-      exit 1
-    fi
-
-    cat > "$dest_meta" <<EOF
+  cat > "$dest_meta" <<EOF
 {
   "company_key": "$company_key",
   "cik": "$cik",
@@ -88,16 +60,40 @@ while IFS= read -r line || [[ -n "$line" ]]; do
 }
 EOF
 
-    echo "  → $dest_htm ($size bytes)"
-    count=$((count + 1))
-    company_key=""
-    # Be polite to EDGAR
-    sleep 0.5
-    continue
-  fi
+  echo "  → $dest_htm ($size bytes)"
+  count=$((count + 1))
+  # Be polite to EDGAR
+  sleep 0.5
+done < <(
+  cd "$PROJECT_ROOT_DIR"
+  uv run python - "$COMPANY_LIST" <<'PY'
+import re
+import sys
+from pathlib import Path
 
-  echo "Skipping unrecognized line: $line" >&2
-done < "$COMPANY_LIST"
+import yaml
+
+path = Path(sys.argv[1])
+raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+if not isinstance(raw, dict) or not isinstance(raw.get("companies"), list):
+    raise SystemExit(f"{path}: expected a companies: list")
+
+seen: set[str] = set()
+for index, row in enumerate(raw["companies"], start=1):
+    if not isinstance(row, dict):
+        raise SystemExit(f"{path}: companies[{index}] must be a mapping")
+    key = str(row.get("key") or "").strip()
+    url = str(row.get("url") or "").strip()
+    if not key or not url:
+        raise SystemExit(f"{path}: companies[{index}] needs key and url")
+    if not re.fullmatch(r"[a-z0-9_-]+", key):
+        raise SystemExit(f"{path}: companies[{index}] key {key!r} is not a folder-safe key")
+    if key in seen:
+        raise SystemExit(f"{path}: duplicate company key {key!r}")
+    seen.add(key)
+    print(f"{key}\t{url}")
+PY
+)
 
 if [[ "$count" -eq 0 ]]; then
   echo "No filings downloaded from $COMPANY_LIST" >&2

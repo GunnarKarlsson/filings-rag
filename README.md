@@ -11,11 +11,12 @@ Local Q&A over real SEC **10-K** HTML filings. The command-line tool downloads t
 
 From the project root, install once with `uv sync`. Then:
 
-1. To add a company to the dataset, add its EDGAR URL to [`companies/companies_list.txt`](companies/companies_list.txt). Use the same block shape as the existing entries: a company label ending in `:`, then the primary 10-K `.htm` URL.
+1. To add a company to the dataset, add its EDGAR URL to [`companies/companies_list.yaml`](companies/companies_list.yaml). Use the same mapping shape as the existing entries: a folder-safe `key` and the primary 10-K `.htm` `url`.
 
-```text
-# nvidia:
-https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm
+```yaml
+companies:
+  - key: nvidia
+    url: https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm
 ```
 
 2. Download the 10-K into `data/10k/` by running `./scripts/download_10k.sh`.
