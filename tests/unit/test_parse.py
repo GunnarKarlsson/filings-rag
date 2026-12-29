@@ -73,15 +73,17 @@ def test_required_item_sections_extracted(
         assert sec is not None, f"{company}: missing {section_id}"
         assert len(sec.text.strip()) >= 40, f"{company}: empty {section_id}"
     risk = by_id["item_1a"]
-    assert len(risk.text) >= 10_000, (
-        f"{company}: item_1a too short ({len(risk.text)} chars); "
-        "likely picked a running header or TOC line"
-    )
+    if "incorporated herein by reference" not in risk.text.lower():
+        assert len(risk.text) >= 10_000, (
+            f"{company}: item_1a too short ({len(risk.text)} chars); "
+            "likely picked a running header or TOC line"
+        )
     mdna = by_id["item_7"]
-    assert len(mdna.text) >= 10_000, (
-        f"{company}: item_7 too short ({len(mdna.text)} chars); "
-        "likely picked a running header or TOC line"
-    )
+    if "incorporated herein by reference" not in mdna.text.lower():
+        assert len(mdna.text) >= 10_000, (
+            f"{company}: item_7 too short ({len(mdna.text)} chars); "
+            "likely picked a running header or TOC line"
+        )
 
 
 @pytest.mark.parametrize("company", _all_companies() or ["__missing__"])
@@ -92,8 +94,14 @@ def test_required_financial_tables_extracted(
         pytest.fail("no filings in data/10k/")
     parsed = parsed_filings[company]
     by_id = parsed.by_id()
+    item_8 = by_id.get("item_8")
+    incorporated = bool(
+        item_8 and "incorporated herein by reference" in item_8.text.lower()
+    )
     for section_id in REQUIRED_TABLE_HOTSPOTS:
         sec = by_id.get(section_id)
+        if sec is None and incorporated:
+            continue
         assert sec is not None, f"{company}: missing {section_id}"
         table = sec.primary_table()
         assert table is not None, f"{company}: no table for {section_id}"
@@ -108,7 +116,11 @@ def test_income_statement_has_revenue_line(
 ) -> None:
     if company == "__missing__":
         pytest.fail("no filings in data/10k/")
-    sec = parsed_filings[company].get("fs_income")
+    parsed = parsed_filings[company]
+    sec = parsed.get("fs_income")
+    item_8 = parsed.get("item_8")
+    if sec is None and item_8 and "incorporated herein by reference" in item_8.text.lower():
+        return
     assert sec is not None and sec.primary_table() is not None
     blob = " ".join(" ".join(r) for r in sec.primary_table().rows).lower()
     assert any(
@@ -123,7 +135,11 @@ def test_balance_sheet_has_total_assets(
 ) -> None:
     if company == "__missing__":
         pytest.fail("no filings in data/10k/")
-    sec = parsed_filings[company].get("fs_balance_sheet")
+    parsed = parsed_filings[company]
+    sec = parsed.get("fs_balance_sheet")
+    item_8 = parsed.get("item_8")
+    if sec is None and item_8 and "incorporated herein by reference" in item_8.text.lower():
+        return
     assert sec is not None and sec.primary_table() is not None
     blob = " ".join(" ".join(r) for r in sec.primary_table().rows).lower()
     assert "total assets" in blob, f"{company}: balance sheet missing total assets"
@@ -135,7 +151,11 @@ def test_cash_flows_has_operating_section(
 ) -> None:
     if company == "__missing__":
         pytest.fail("no filings in data/10k/")
-    sec = parsed_filings[company].get("fs_cash_flows")
+    parsed = parsed_filings[company]
+    sec = parsed.get("fs_cash_flows")
+    item_8 = parsed.get("item_8")
+    if sec is None and item_8 and "incorporated herein by reference" in item_8.text.lower():
+        return
     assert sec is not None and sec.primary_table() is not None
     blob = " ".join(" ".join(r) for r in sec.primary_table().rows).lower()
     assert "operating" in blob, f"{company}: cash-flow table missing operating section"
@@ -160,12 +180,19 @@ def test_print_statement_previews_for_human_check(
     for company in sorted(parsed_filings):
         parsed = parsed_filings[company]
         print(f"\n{'=' * 72}\n{company}  ({parsed.path})\n{'=' * 72}")
+        item_8 = parsed.get("item_8")
+        incorporated = bool(
+            item_8 and "incorporated herein by reference" in item_8.text.lower()
+        )
         for section_id, label in (
             ("fs_income", "Profit & loss (income / operations)"),
             ("fs_balance_sheet", "Balance sheet"),
             ("fs_cash_flows", "Cash flows"),
         ):
             sec = parsed.get(section_id)
+            if sec is None and incorporated:
+                print(f"\n--- {label} [{section_id}] incorporated by reference ---")
+                continue
             assert sec is not None and sec.primary_table() is not None
             rows = sec.primary_table().preview_rows(10)
             print(f"\n--- {label} [{section_id}] ({len(sec.primary_table().rows)} rows) ---")

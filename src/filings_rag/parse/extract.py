@@ -46,7 +46,7 @@ def _text_matches_patterns(
 def _item_heading_positions(text: str, item: str) -> list[int]:
     """Byte offsets of section-style ITEM headings (not 'see Item N of this Form')."""
     pat = re.compile(
-        rf"(?i)\bITEM\s+{re.escape(item)}\s*[.\u00a0:\-–—\s]+[A-Z\[]",
+        rf"(?i)\bITEM\s+{re.escape(item)}(?![0-9A-C])(?!\s+[A-C]\b)\s*[.\u00a0:\-–—\s]+[A-Z\[]",
     )
     starts: list[int] = []
     for match in pat.finditer(text):
@@ -110,6 +110,54 @@ def _body_heading_positions(text: str, item: str) -> list[int]:
     ]
 
 
+_SECTION_TITLES: dict[str, str] = {
+    "1": r"Business",
+    "1A": r"Risk Factors",
+    "1B": r"Unresolved Staff Comments",
+    "1C": r"Cybersecurity",
+    "2": r"Properties",
+    "3": r"Legal Proceedings",
+    "4": r"Mine Safety Disclosures",
+    "5": r"Market for .{0,40}(?:Common Equity|Common Stock|Registrant)",
+    "6": r"\[Reserved\]|Selected Financial Data",
+    "7": r"Management.?s Discussion and Analysis",
+    "7A": r"Quantitative and Qualitative Disclosures About Market Risk",
+    "8": r"Financial Statements and Supplementary Data",
+    "9": r"Changes in and Disagreements with Accountants",
+    "9A": r"Controls and Procedures",
+    "9B": r"Other Information",
+}
+
+
+def _extract_by_section_title(text: str, item: str) -> str:
+    """Fallback for filings that put ITEM numbers only in a back-of-report index."""
+    title = _SECTION_TITLES.get(item.upper())
+    if not title:
+        return ""
+    start_re = re.compile(rf"(?im)^(?:{title})\s*$")
+    starts = [m.start() for m in start_re.finditer(text)]
+    # Prefer a heading whose following text is real prose, not a TOC page number.
+    chosen: int | None = None
+    for pos in starts:
+        after = text[pos : pos + 80]
+        if re.search(r"\n\s*\d{1,3}\s*\n", after):
+            continue
+        chosen = pos
+        break
+    if chosen is None:
+        return ""
+    end = len(text)
+    for other, other_title in _SECTION_TITLES.items():
+        if other == item.upper():
+            continue
+        other_re = re.compile(rf"(?im)^(?:{other_title})\s*$")
+        for match in other_re.finditer(text):
+            if match.start() > chosen + 40:
+                end = min(end, match.start())
+                break
+    return text[chosen:end].strip()
+
+
 def _extract_item_text(text: str, item: str, next_items: list[str]) -> str:
     """
     Take the body after the first real ITEM heading until the next ITEM.
@@ -138,6 +186,10 @@ def _extract_item_text(text: str, item: str, next_items: list[str]) -> str:
             if later:
                 end = min(end, later[0])
     body = text[start:end].strip()
+    if len(body) < 400 and "cross-reference index" in text.lower():
+        titled = _extract_by_section_title(text, item)
+        if len(titled) > len(body):
+            body = titled
     if item == "16":
         sig = re.search(r"(?i)\n\s*SIGNAT(?:URES|URE)\b", body)
         if sig and sig.start() >= 20:

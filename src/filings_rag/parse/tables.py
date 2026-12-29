@@ -44,7 +44,7 @@ FINGERPRINTS: dict[str, TableFingerprint] = {
     "fs_comprehensive_income": TableFingerprint(
         require_all=(
             re.compile(r"(?i)\b(comprehensive income|other comprehensive)\b"),
-            re.compile(r"(?i)\b(net (income|earnings)|total comprehensive)\b"),
+            re.compile(r"(?i)\b(net (income|earnings|loss)|total comprehensive)\b"),
         ),
         reject_any=(_REJECT_PERCENT, _REJECT_CASH_FLOW_BLOCK),
     ),
