@@ -109,7 +109,7 @@ uv run filings-rag eval
 uv run filings-rag eval --retrieve-only
 ```
 
-`eval` reads [`data/eval/golden.jsonl`](data/eval/golden.jsonl). Each row is a question grounded in a real local 10-K, with the company key and phrases that should appear in retrieved chunks. The set samples both the original issuers and later additions (Tesla, Intel, Salesforce, AMD, Netflix), mixing numerical statement questions with narrative MD&A and risk-factor questions. It reports retrieval hit-rate and, unless `--retrieve-only`, citation presence from `ask`.
+`eval` reads [`data/eval/golden.jsonl`](data/eval/golden.jsonl). Each row is a question grounded in a real local 10-K, with the company key and phrases that should appear in retrieved chunks. The set samples both the original issuers and later additions, mixing income-statement, balance-sheet, and cash-flow figures with narrative MD&A and risk-factor questions. It also includes cross-company comparisons and questions that should be refused because the answer is not in the 10-Ks. It reports retrieval hit-rate and, unless `--retrieve-only`, citation presence, whether `ask` copied the expected figures, and whether refuse questions were hedged.
 
 ### 9. Start over (indexes only)
 
@@ -136,7 +136,7 @@ For each local `10k.htm`:
 4. **Embed** — turn each chunk into a local vector (`BAAI/bge-small-en-v1.5`, 384 dims) inside this project’s venv, and store vectors under `data/indexes/qdrant/`. Model weights cache under `data/indexes/models/`. “CPU” in logs means the laptop CPU runs the model in-process — not a remote service.
 5. **Retrieve** — embed the query (with the BGE query instruction), filter by company if asked, and return the top matching chunks from the on-disk Qdrant store.
 6. **Ask** — send the question plus those numbered excerpts to Chat Completions. Keep only citation ids that point at retrieved chunks. If retrieval is weak or the model cites nothing from that set, return a short hedge instead of an ungrounded answer.
-7. **Eval** — run the golden questions, score whether retrieve found the expected filing evidence, and whether `ask` returned citations from that retrieved set.
+7. **Eval** — run the golden questions, score whether retrieve found the expected filing evidence, whether `ask` returned citations and the expected figures, and whether out-of-scope questions were refused.
 
 Layout after download:
 

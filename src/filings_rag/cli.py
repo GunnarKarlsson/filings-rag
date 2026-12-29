@@ -378,7 +378,7 @@ def eval_cmd(
         help="Score retrieval hits only (skip ask / citation presence).",
     ),
 ) -> None:
-    """Score the golden set: retrieval hit-rate and citation presence."""
+    """Score the golden set: retrieval, answer match, citations, and refusals."""
     try:
         with processing():
             report = run_eval(
