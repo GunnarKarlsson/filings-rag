@@ -12,11 +12,13 @@ from filings_rag.config import (
     CATALOG_PATH,
     EMBEDDING_CACHE_DIR,
     FILINGS_10K_DIR,
+    GOLDEN_PATH,
     PROJECT_ROOT,
     QDRANT_COLLECTION,
     QDRANT_PATH,
 )
 from filings_rag.config import ASK_TOP_K_DEFAULT, MissingChatCompletionsConfig
+from filings_rag.eval import CitationEvalSkipped, format_eval_report, run_eval
 from filings_rag.generate import ChatCompletionsError, ask, format_ask_result
 from filings_rag.ingest import ingest_filings
 from filings_rag.parse import format_rows, list_filing_paths, parse_filing
@@ -355,6 +357,50 @@ def ask_cmd(
         typer.echo("Provide a question, or use filings-rag ask -i.", err=True)
         raise typer.Exit(code=1)
     _print_ask(query, company=company, top_k=top_k)
+
+
+@app.command("eval")
+def eval_cmd(
+    golden: Path = typer.Option(
+        GOLDEN_PATH,
+        "--golden",
+        help="Golden question set (JSONL).",
+    ),
+    top_k: int = typer.Option(
+        ASK_TOP_K_DEFAULT,
+        "--top-k",
+        min=1,
+        help="Retrieve depth for each golden question.",
+    ),
+    retrieve_only: bool = typer.Option(
+        False,
+        "--retrieve-only",
+        help="Score retrieval hits only (skip ask / citation presence).",
+    ),
+) -> None:
+    """Score the golden set: retrieval hit-rate and citation presence."""
+    try:
+        with processing():
+            report = run_eval(
+                golden_path=golden,
+                top_k=top_k,
+                retrieve_only=retrieve_only,
+            )
+    except CitationEvalSkipped as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    except MissingChatCompletionsConfig as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    except ChatCompletionsError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    except (FileNotFoundError, ValueError, ConnectionError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+
+    typer.echo("")
+    typer.echo(format_eval_report(report), nl=False)
 
 
 @app.command("clear-db")

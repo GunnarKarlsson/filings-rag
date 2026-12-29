@@ -72,6 +72,16 @@ def test_required_item_sections_extracted(
         sec = by_id.get(section_id)
         assert sec is not None, f"{company}: missing {section_id}"
         assert len(sec.text.strip()) >= 40, f"{company}: empty {section_id}"
+    risk = by_id["item_1a"]
+    assert len(risk.text) >= 10_000, (
+        f"{company}: item_1a too short ({len(risk.text)} chars); "
+        "likely picked a running header or TOC line"
+    )
+    mdna = by_id["item_7"]
+    assert len(mdna.text) >= 10_000, (
+        f"{company}: item_7 too short ({len(mdna.text)} chars); "
+        "likely picked a running header or TOC line"
+    )
 
 
 @pytest.mark.parametrize("company", _all_companies() or ["__missing__"])
@@ -130,6 +140,14 @@ def test_cash_flows_has_operating_section(
     blob = " ".join(" ".join(r) for r in sec.primary_table().rows).lower()
     assert "operating" in blob, f"{company}: cash-flow table missing operating section"
     assert "investing" in blob or "financing" in blob
+
+
+def test_microsoft_item_1a_includes_ai_risk_language(
+    parsed_filings: dict[str, ParsedFiling],
+) -> None:
+    sec = parsed_filings["microsoft"].get("item_1a")
+    assert sec is not None
+    assert "cloud-based and AI products and services" in sec.text
 
 
 def test_print_statement_previews_for_human_check(

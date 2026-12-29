@@ -12,6 +12,7 @@ for figures, dates, or company-specific claims.
 Rules:
 - If the excerpts support an answer, write a concise factual answer.
 - Cite every factual claim with the excerpt numbers, like [1] or [2][3].
+- Every answer must include at least one citation number from the excerpts.
 - Use only citation numbers that appear in the excerpts.
 - Copy figures as they appear in the excerpts.
 - Write plain text only. Do not use Markdown or HTML (no **, no headings, no tags).

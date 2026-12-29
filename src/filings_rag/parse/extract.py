@@ -46,7 +46,7 @@ def _text_matches_patterns(
 def _item_heading_positions(text: str, item: str) -> list[int]:
     """Byte offsets of section-style ITEM headings (not 'see Item N of this Form')."""
     pat = re.compile(
-        rf"(?i)\bITEM\s+{re.escape(item)}\s*[.\u00a0\s]+[A-Z\[]",
+        rf"(?i)\bITEM\s+{re.escape(item)}\s*[.\u00a0:\-–—\s]+[A-Z\[]",
     )
     starts: list[int] = []
     for match in pat.finditer(text):
@@ -57,21 +57,91 @@ def _item_heading_positions(text: str, item: str) -> list[int]:
     return starts
 
 
+def _at_line_start(text: str, pos: int) -> bool:
+    i = pos - 1
+    while i >= 0 and text[i] in " \t":
+        i -= 1
+    return i < 0 or text[i] == "\n"
+
+
+def _line_start_heading_positions(text: str, item: str) -> list[int]:
+    return [
+        pos
+        for pos in _item_heading_positions(text, item)
+        if _at_line_start(text, pos)
+    ]
+
+
+def _body_start_offset(text: str) -> int:
+    """
+    Offset of the real Item 1 body heading.
+
+    Everything before that is front matter and the table of contents. Later
+    Items can be short and still sit next to a page number, so they cannot be
+    classified with the same page-number rule used on TOC lines.
+    """
+    item1 = _line_start_heading_positions(text, "1")
+    if not item1:
+        return 0
+    followers = _line_start_heading_positions(text, "1A") or _line_start_heading_positions(
+        text, "2"
+    )
+
+    def span(pos: int) -> int:
+        for other in followers:
+            if other > pos:
+                return other - pos
+        return 0
+
+    # TOC Item 1 is followed quickly by Item 1A. The body heading is not.
+    for pos in item1:
+        if span(pos) > 800:
+            return pos
+    return item1[-1]
+
+
+def _body_heading_positions(text: str, item: str) -> list[int]:
+    """Line-start ITEM headings at or after the Item 1 body (TOC skipped)."""
+    body_start = _body_start_offset(text)
+    return [
+        pos
+        for pos in _line_start_heading_positions(text, item)
+        if pos >= body_start
+    ]
+
+
 def _extract_item_text(text: str, item: str, next_items: list[str]) -> str:
     """
-    Take the body after the last ITEM heading for `item` until the next ITEM.
-    Last heading skips the front TOC entry when a body heading exists.
+    Take the body after the first real ITEM heading until the next ITEM.
+
+    Filings repeat "Item 1A" as a running page header, so the last match is
+    often a later page, not the section start. TOC lines are skipped.
     """
-    starts = _item_heading_positions(text, item)
+    starts = _body_heading_positions(text, item)
+    if not starts:
+        starts = _line_start_heading_positions(text, item)
     if not starts:
         return ""
-    start = starts[-1]
+    start = starts[0]
     end = len(text)
     for other in next_items:
-        for pos in _item_heading_positions(text, other):
+        for pos in _body_heading_positions(text, other):
             if pos > start:
                 end = min(end, pos)
+                break
+        if end == len(text):
+            later = [
+                pos
+                for pos in _line_start_heading_positions(text, other)
+                if pos > start
+            ]
+            if later:
+                end = min(end, later[0])
     body = text[start:end].strip()
+    if item == "16":
+        sig = re.search(r"(?i)\n\s*SIGNAT(?:URES|URE)\b", body)
+        if sig and sig.start() >= 20:
+            body = body[: sig.start()].strip()
     # Cap runaway extracts (notes can be huge; ITEM narrative still useful capped).
     if len(body) > 80_000:
         body = body[:80_000]

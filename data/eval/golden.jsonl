@@ -1,0 +1,10 @@
+{"id":"apple-net-income","question":"What net income did Apple report in its 10-K filed in 2026?","company":"apple","expected_section_ids":["fs_income","fs_comprehensive_income","item_8"],"must_contain":["132,175"]}
+{"id":"apple-net-sales","question":"What total net sales did Apple report for fiscal 2026?","company":"apple","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["478,834"]}
+{"id":"nvidia-net-income","question":"What net income did NVIDIA report in its 10-K filed in 2026?","company":"nvidia","expected_section_ids":["fs_income","fs_comprehensive_income","fs_cash_flows","item_8"],"must_contain":["120,067"]}
+{"id":"nvidia-data-center","question":"How did NVIDIA describe data center revenue trends in its FY2026 10-K?","company":"nvidia","expected_section_ids":["item_7","item_1"],"must_contain":["Revenue from Data Center computing grew 59%"]}
+{"id":"microsoft-revenue","question":"What total revenue did Microsoft report for fiscal 2026?","company":"microsoft","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["331,839"]}
+{"id":"microsoft-ai-risk","question":"What risk factors did Microsoft highlight related to AI?","company":"microsoft","expected_section_ids":["item_1a"],"must_contain":["cloud-based and AI products and services"]}
+{"id":"amazon-net-sales","question":"What were Amazon total net sales?","company":"amazon","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["716,924"]}
+{"id":"google-revenue","question":"What revenues did Alphabet report for 2025?","company":"google","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["402,836"]}
+{"id":"meta-revenue","question":"What revenue did Meta report for 2025?","company":"meta","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["200,966"]}
+{"id":"oracle-net-income","question":"What net income did Oracle report?","company":"oracle","expected_section_ids":["fs_income","fs_cash_flows","item_8","item_15"],"must_contain":["17,087"]}
