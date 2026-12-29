@@ -44,12 +44,18 @@ def _chunk(
 
 def test_golden_file_loads() -> None:
     items = load_golden(GOLDEN_PATH)
-    assert len(items) >= 3
+    assert len(items) >= 18
     ids = {item.id for item in items}
+    companies = {item.company for item in items}
     assert "apple-net-income" in ids
     assert "nvidia-data-center" in ids
     assert "microsoft-ai-risk" in ids
     assert "oracle-net-income" in ids
+    assert "tesla-revenue" in ids
+    assert "intel-foundry-risk" in ids
+    assert "salesforce-agentforce-risk" in ids
+    assert "netflix-revenue" in ids
+    assert {"tesla", "intel", "salesforce", "amd", "netflix"} <= companies
 
 
 def test_golden_needles_are_in_real_filings() -> None:

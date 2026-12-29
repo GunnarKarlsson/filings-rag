@@ -109,7 +109,7 @@ uv run filings-rag eval
 uv run filings-rag eval --retrieve-only
 ```
 
-`eval` reads [`data/eval/golden.jsonl`](data/eval/golden.jsonl). Each row is a question grounded in a real local 10-K, with the company key and phrases that should appear in retrieved chunks. It reports retrieval hit-rate and, unless `--retrieve-only`, citation presence from `ask`.
+`eval` reads [`data/eval/golden.jsonl`](data/eval/golden.jsonl). Each row is a question grounded in a real local 10-K, with the company key and phrases that should appear in retrieved chunks. The set samples both the original issuers and later additions (Tesla, Intel, Salesforce, AMD, Netflix), mixing numerical statement questions with narrative MD&A and risk-factor questions. It reports retrieval hit-rate and, unless `--retrieve-only`, citation presence from `ask`.
 
 ### 9. Start over (indexes only)
 

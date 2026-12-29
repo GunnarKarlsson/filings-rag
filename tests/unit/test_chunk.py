@@ -56,6 +56,9 @@ def test_income_statement_appears_in_chunks(
 ) -> None:
     for company, chunks in all_company_chunks.items():
         income = [c for c in chunks if c.section_id == "fs_income"]
+        item_8 = " ".join(c.text.lower() for c in chunks if c.section_id == "item_8")
+        if not income and "incorporated herein by reference" in item_8:
+            continue
         assert income, f"{company}: missing fs_income chunks"
         blob = " ".join(c.text.lower() for c in income)
         assert any(
@@ -85,8 +88,13 @@ def test_print_chunk_samples_for_human_check(
     """Print a few chunk previews. Run with pytest -s to read them."""
     for company in sorted(all_company_chunks):
         chunks = all_company_chunks[company]
-        income = next(c for c in chunks if c.section_id == "fs_income")
+        income_chunks = [c for c in chunks if c.section_id == "fs_income"]
+        item_8 = " ".join(c.text.lower() for c in chunks if c.section_id == "item_8")
         print(f"\n=== {company}: {len(chunks)} chunks ===")
+        if not income_chunks and "incorporated herein by reference" in item_8:
+            print("fs_income incorporated by reference")
+            continue
+        income = income_chunks[0]
         print(
             f"fs_income chunk0 ({len(income.text)} chars): "
             f"{income.text[:240].replace(chr(10), ' | ')}"

@@ -8,3 +8,13 @@
 {"id":"google-revenue","question":"What revenues did Alphabet report for 2025?","company":"google","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["402,836"]}
 {"id":"meta-revenue","question":"What revenue did Meta report for 2025?","company":"meta","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["200,966"]}
 {"id":"oracle-net-income","question":"What net income did Oracle report?","company":"oracle","expected_section_ids":["fs_income","fs_cash_flows","item_8","item_15"],"must_contain":["17,087"]}
+{"id":"tesla-revenue","question":"What total revenues did Tesla report for 2025?","company":"tesla","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["94,827"]}
+{"id":"tesla-net-income","question":"What net income did Tesla report for 2025?","company":"tesla","expected_section_ids":["fs_income","fs_comprehensive_income","item_8"],"must_contain":["3,855"]}
+{"id":"intel-net-revenue","question":"What net revenue did Intel report for the year ended December 27, 2025?","company":"intel","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["52,853"]}
+{"id":"salesforce-revenue","question":"What total revenues did Salesforce report for fiscal 2026?","company":"salesforce","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["41,525"]}
+{"id":"salesforce-net-income","question":"What net income did Salesforce report for fiscal 2026?","company":"salesforce","expected_section_ids":["fs_income","fs_comprehensive_income","item_8"],"must_contain":["7,457"]}
+{"id":"amd-net-revenue","question":"What net revenue did AMD report for 2025?","company":"amd","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["34,639"]}
+{"id":"netflix-revenue","question":"What revenues did Netflix report for 2025?","company":"netflix","expected_section_ids":["fs_income","item_8","item_7"],"must_contain":["45,183,036"]}
+{"id":"tesla-ai-highlights","question":"How did Tesla describe bringing artificial intelligence into the real world?","company":"tesla","expected_section_ids":["item_1","item_7"],"must_contain":["Full Self-Driving (“FSD”) (Supervised) and Robotaxi"]}
+{"id":"intel-foundry-risk","question":"What risk did Intel describe about competing in foundry and process technology?","company":"intel","expected_section_ids":["item_1a"],"must_contain":["external foundry strategy is unsuccessful"]}
+{"id":"salesforce-agentforce-risk","question":"What risks did Salesforce describe about expanding AI capabilities to content generation?","company":"salesforce","expected_section_ids":["item_1a"],"must_contain":["expansion of our AI capabilities to content generation, including through Agentforce"]}
