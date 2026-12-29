@@ -4,7 +4,7 @@
 set -euo pipefail
 
 PROJECT_ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-COMPANY_LIST="${1:-$PROJECT_ROOT_DIR/companies/initial_company_list.txt}"
+COMPANY_LIST="${1:-$PROJECT_ROOT_DIR/companies/companies_list.txt}"
 DESTINATION_DIR="$PROJECT_ROOT_DIR/data/10k"
 # SEC fair-access: identify the project and include a contact email.
 USER_AGENT="FilingsRAG research filings-rag@example.com"

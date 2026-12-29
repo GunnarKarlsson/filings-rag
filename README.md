@@ -1,6 +1,6 @@
 # Filings-RAG
 
-Local Q&A over real SEC **10-K** HTML filings. The repo downloads the corpus, builds a section checklist, cuts sections out of the HTML, splits them into chunks, stores chunks in SQLite, embeds them into a local **Qdrant** vector store on disk, retrieves matching chunks, and **asks** grounded questions with Chat Completions and citations.
+Local Q&A over real SEC **10-K** HTML filings. The command-line tool downloads the corpus, builds a section checklist, cuts sections out of the HTML, splits them into chunks, stores chunks in SQLite, embeds them into a local **Qdrant** vector store on disk, retrieves matching chunks, and enable the user to **asks** questions with Chat Completions and citations.
 
 ## Requirements
 
@@ -9,75 +9,18 @@ Local Q&A over real SEC **10-K** HTML filings. The repo downloads the corpus, bu
 
 ## Quick start
 
-From the project root, run these in order.
+From the project root, install once with `uv sync`. Then:
 
-### 1. Install
+1. To add a company to the dataset, add its EDGAR URL to [`companies/companies_list.txt`](companies/companies_list.txt). Use the same block shape as the existing entries: a company label ending in `:`, then the primary 10-K `.htm` URL.
 
-```bash
-uv sync
-uv run filings-rag --help
+```text
+# nvidia:
+https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm
 ```
 
-### 2. Download the 10-K corpus (once)
-
-URLs come from [`companies/initial_company_list.txt`](companies/initial_company_list.txt). After this, the app only reads local files.
-
-```bash
-./scripts/download_10k.sh
-uv run filings-rag status
-```
-
-You should see seven company keys under `data/10k/`.
-
-### 3. (Optional) Refresh the section blueprint
-
-The committed checklist at [`data/blueprint/10k_sections.yaml`](data/blueprint/10k_sections.yaml) is enough to continue. Rebuild it from a few filings if you want:
-
-```bash
-uv run filings-rag blueprint --companies nvidia,apple,microsoft
-```
-
-### 4. Preview a parsed section
-
-```bash
-uv run filings-rag parse --company nvidia --section fs_income --rows 10
-```
-
-### 5. Ingest (parse → chunk → SQLite → embed)
-
-First full ingest downloads the embedding model into `data/indexes/models/` and can take a few minutes.
-
-```bash
-uv run filings-rag ingest
-uv run filings-rag status
-```
-
-Faster smoke test on one company:
-
-```bash
-uv run filings-rag ingest --company nvidia
-```
-
-SQLite only (skip vectors):
-
-```bash
-uv run filings-rag ingest --skip-embed
-```
-
-### 6. Retrieve (local search, no LLM)
-
-After ingest has written vectors:
-
-```bash
-uv run filings-rag retrieve "net income" --company apple --top-k 5
-uv run filings-rag retrieve "data center revenue" --company nvidia
-```
-
-`--company` accepts a folder key (`apple`), a display-ish name (`Apple`), or a short alias (`aapl`, `msft`, `google`).
-
-### 7. Ask (local retrieve + Chat Completions)
-
-Put these in a gitignored `.env` (see [`.env.example`](.env.example)):
+2. Download the 10-K into `data/10k/` by running `./scripts/download_10k.sh`.
+3. Ingest the 10-K by running `uv run filings-rag ingest`. First full ingest downloads the embedding model into `data/indexes/models/` and can take a few minutes.
+4. Query about a company with `uv run filings-rag ask "What net income did Apple report in its 10-K filed in 2026?"`. For `ask`, put Chat Completions settings in a gitignored `.env` (see [`.env.example`](.env.example)):
 
 ```bash
 CHAT_COMPLETIONS_API_KEY=...
@@ -85,46 +28,38 @@ CHAT_COMPLETIONS_API_URL=...
 CHAT_COMPLETIONS_MODEL=...
 ```
 
-To hide Hugging Face / PyTorch load messages and show a one-line spinner while `ingest`, `retrieve`, or `ask` runs:
+To hide Hugging Face / PyTorch load messages and show a one-line spinner while `ingest`, `retrieve`, or `ask` runs, set `LOG_QUIET=true`.
 
-```bash
-LOG_QUIET=true
-```
+### Pipeline commands
 
-Then:
+| Command | What it does |
+| --- | --- |
+| `./scripts/download_10k.sh` | One-shot download of the 10-K HTML corpus into `data/10k/`. |
+| `uv run filings-rag status` | Show corpus, SQLite catalog, and Qdrant status. |
+| `uv run filings-rag blueprint --companies nvidia,apple,microsoft` | Optional rebuild of [`data/blueprint/10k_sections.yaml`](data/blueprint/10k_sections.yaml). The committed checklist is enough to continue. |
+| `uv run filings-rag parse --company nvidia --section fs_income --rows 10` | Preview one parsed section from a local filing. |
+| `uv run filings-rag ingest` | Parse, chunk, write SQLite, and embed into on-disk Qdrant. |
+| `uv run filings-rag ingest --company nvidia` | Same ingest path for one company. |
+| `uv run filings-rag ingest --skip-embed` | Parse and chunk into SQLite only. |
+| `uv run filings-rag clear-db` | Delete the SQLite catalog and on-disk Qdrant data. Does not delete `data/10k/`. |
+| `uv run pytest -q` | Run the test suite against the local filings. |
 
-```bash
-uv run filings-rag ask "What net income did Apple report in its 10-K filed in 2026?"
-uv run filings-rag ask -i
-```
+### Query commands
 
-`ask` retrieves first, then POSTs to `CHAT_COMPLETIONS_API_URL` with `CHAT_COMPLETIONS_MODEL`. Answers should cite retrieved excerpts such as `[1]`. Missing Chat Completions settings block only `ask`; `ingest` and `retrieve` stay local. If the question names one company (`Apple`, `nvidia`, …), search is filtered to that company.
+Run these after ingest has written vectors.
 
-### 8. Eval (golden set)
+| Command | What it does |
+| --- | --- |
+| `uv run filings-rag retrieve "net income" --company apple --top-k 5` | Local vector search. No LLM. |
+| `uv run filings-rag retrieve "data center revenue" --company nvidia` | Same search with the default top-k. |
+| `uv run filings-rag ask "What net income did Apple report in its 10-K filed in 2026?"` | Retrieve locally, then answer with Chat Completions and citations. |
+| `uv run filings-rag ask -i` | Ask questions in a loop until a blank line or quit. |
+| `uv run filings-rag eval --retrieve-only` | Score the golden set on retrieval only. |
+| `uv run filings-rag eval` | Score retrieval, answer figures, citations, and refusals. |
 
-After ingest has indexed the local filings:
+`--company` accepts a folder key (`apple`), a display-ish name (`Apple`), or a short alias (`aapl`, `msft`, `google`). If an `ask` question names one company, search is filtered to that company. Missing Chat Completions settings block only `ask` and full `eval`; `ingest` and `retrieve` stay local.
 
-```bash
-uv run filings-rag eval
-uv run filings-rag eval --retrieve-only
-```
-
-`eval` reads [`data/eval/golden.jsonl`](data/eval/golden.jsonl). Each row is a question grounded in a real local 10-K, with the company key and phrases that should appear in retrieved chunks. The set samples both the original issuers and later additions, mixing income-statement, balance-sheet, and cash-flow figures with narrative MD&A and risk-factor questions. It also includes cross-company comparisons and questions that should be refused because the answer is not in the 10-Ks. It reports retrieval hit-rate and, unless `--retrieve-only`, citation presence, whether `ask` copied the expected figures, and whether refuse questions were hedged.
-
-### 9. Start over (indexes only)
-
-Clears the SQLite catalog and on-disk Qdrant data. Does **not** delete `data/10k/`.
-
-```bash
-uv run filings-rag clear-db
-uv run filings-rag ingest
-```
-
-### 10. Run tests
-
-```bash
-uv run pytest -q
-```
+`eval` reads [`data/eval/golden.jsonl`](data/eval/golden.jsonl). Each row is a question grounded in a real local 10-K, with the company key and phrases that should appear in retrieved chunks. The set samples both the original issuers and later additions, mixing income-statement, balance-sheet, and cash-flow figures with narrative MD&A and risk-factor questions. It also includes cross-company comparisons and questions that should be refused because the answer is not in the 10-Ks.
 
 ## What the pipeline does
 
