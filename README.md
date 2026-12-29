@@ -100,7 +100,18 @@ uv run filings-rag ask -i
 
 `ask` retrieves first, then POSTs to `CHAT_COMPLETIONS_API_URL` with `CHAT_COMPLETIONS_MODEL`. Answers should cite retrieved excerpts such as `[1]`. Missing Chat Completions settings block only `ask`; `ingest` and `retrieve` stay local. If the question names one company (`Apple`, `nvidia`, …), search is filtered to that company.
 
-### 8. Start over (indexes only)
+### 8. Eval (golden set)
+
+After ingest has indexed the local filings:
+
+```bash
+uv run filings-rag eval
+uv run filings-rag eval --retrieve-only
+```
+
+`eval` reads [`data/eval/golden.jsonl`](data/eval/golden.jsonl). Each row is a question grounded in a real local 10-K, with the company key and phrases that should appear in retrieved chunks. It reports retrieval hit-rate and, unless `--retrieve-only`, citation presence from `ask`.
+
+### 9. Start over (indexes only)
 
 Clears the SQLite catalog and on-disk Qdrant data. Does **not** delete `data/10k/`.
 
@@ -109,7 +120,7 @@ uv run filings-rag clear-db
 uv run filings-rag ingest
 ```
 
-### 9. Run tests
+### 10. Run tests
 
 ```bash
 uv run pytest -q
@@ -125,6 +136,7 @@ For each local `10k.htm`:
 4. **Embed** — turn each chunk into a local vector (`BAAI/bge-small-en-v1.5`, 384 dims) inside this project’s venv, and store vectors under `data/indexes/qdrant/`. Model weights cache under `data/indexes/models/`. “CPU” in logs means the laptop CPU runs the model in-process — not a remote service.
 5. **Retrieve** — embed the query (with the BGE query instruction), filter by company if asked, and return the top matching chunks from the on-disk Qdrant store.
 6. **Ask** — send the question plus those numbered excerpts to Chat Completions. Keep only citation ids that point at retrieved chunks. If retrieval is weak or the model cites nothing from that set, return a short hedge instead of an ungrounded answer.
+7. **Eval** — run the golden questions, score whether retrieve found the expected filing evidence, and whether `ask` returned citations from that retrieved set.
 
 Layout after download:
 
@@ -181,4 +193,4 @@ Prefer `uv.lock` as the install source of truth.
 
 ## What’s next
 
-A golden eval set over the local filings, then packaging (Docker / CI) if you still want that path.
+Packaging (Docker / CI) if you still want that path.
