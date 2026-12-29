@@ -129,13 +129,13 @@ Prefer `uv.lock` as the install source of truth.
 
 ## What’s next
 
-Keyword search with **FTS5**, SQLite’s built-in full-text search, is in progress. It will rank chunks by BM25 to help find exact figures and product names, and its results will be merged with the vector search. For now only the text preparation in [`src/filings_rag/retrieve/lexical.py`](src/filings_rag/retrieve/lexical.py) exists, and `retrieve` still uses vector search alone.
+Keyword search with **FTS5**, SQLite’s built-in full-text search, is in progress. It will rank chunks by BM25 to help find exact figures and product names, and its results will be merged with the vector search. `ingest` now builds the FTS5 index in `data/indexes/catalog.sqlite`, but `retrieve` still uses vector search alone.
 
 Chunk text is stored separately for each search:
 
 1. The SQLite `chunk` table holds the original text written during ingest.
 2. Qdrant holds another copy of the original text with each vector, which vector search reads.
-3. The planned SQLite `chunk_fts` table will hold a cleaned-up copy for FTS5 to search.
+3. The SQLite `chunk_fts` table holds a cleaned-up copy for FTS5 to search.
 
 All three copies share the same `chunk_id`, which will be used to merge the two result lists.
 

@@ -20,6 +20,7 @@ from filings_rag.config import (
 from filings_rag.embed import TextEmbedder
 from filings_rag.parse import list_filing_paths, parse_filing
 from filings_rag.store import Catalog
+from filings_rag.store.bm25 import Bm25Store
 from filings_rag.store.qdrant import ChunkVectorStore
 
 
@@ -80,7 +81,7 @@ def ingest_filings(
     mode = "skip_embed" if skip_embed else "embed"
 
     try:
-        with Catalog(catalog_path) as catalog:
+        with Catalog(catalog_path) as catalog, Bm25Store(catalog_path) as keywords:
             for path in paths:
                 parsed = parse_filing(path, blueprint)
                 chunks = chunks_for_filing(parsed, blueprint)
@@ -97,6 +98,11 @@ def ingest_filings(
                     sec_url=first.sec_url,
                     path=str(path),
                     source_hash=_source_hash(path),
+                    chunks=chunks,
+                )
+                keywords.replace_filing_chunks(
+                    company_key=first.company_key,
+                    accession_number=first.accession_number,
                     chunks=chunks,
                 )
                 total_chunks += len(chunks)
