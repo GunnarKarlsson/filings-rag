@@ -18,7 +18,9 @@ from filings_rag.store.qdrant import ChunkVectorStore
 def test_upsert_nvidia_chunks(tmp_path: Path) -> None:
     path = next(FILINGS_10K_DIR.glob("nvidia/*/10k.htm"), None)
     if path is None:
-        pytest.fail("Need nvidia 10-K; run ./scripts/download_10k.sh")
+        pytest.fail(
+            "Download data with uv run python scripts/download_10k.py before running the tests"
+        )
 
     blueprint = load_blueprint(BLUEPRINT_PATH)
     parsed = parse_filing(path, blueprint)

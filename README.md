@@ -19,7 +19,7 @@ companies:
     url: https://www.sec.gov/Archives/edgar/data/1045810/000104581026000021/nvda-20260125.htm
 ```
 
-2. Download the 10-K into `data/10k/` by running `./scripts/download_10k.sh`.
+2. Download the 10-K into `data/10k/` by running `uv run python scripts/download_10k.py`.
 3. Ingest the 10-K by running `uv run filings-rag ingest`. First full ingest downloads the embedding model into `data/indexes/models/` and can take a few minutes.
 4. Query about a company with `uv run filings-rag ask "What net income did Apple report in its 10-K filed in 2026?"`. For `ask`, put Chat Completions settings in a gitignored `.env` (see [`.env.example`](.env.example)):
 
@@ -35,7 +35,7 @@ To hide Hugging Face / PyTorch load messages and show a one-line spinner while `
 
 | Command | What it does |
 | --- | --- |
-| `./scripts/download_10k.sh` | One-shot download of the 10-K HTML corpus into `data/10k/`. |
+| `uv run python scripts/download_10k.py` | One-shot download of the 10-K HTML corpus into `data/10k/`. |
 | `uv run filings-rag status` | Show corpus, SQLite catalog, and Qdrant status. |
 | `uv run filings-rag blueprint --companies nvidia,apple,microsoft` | Optional rebuild of [`data/blueprint/10k_sections.yaml`](data/blueprint/10k_sections.yaml). The committed checklist is enough to continue. |
 | `uv run filings-rag parse --company nvidia --section fs_income --rows 10` | Preview one parsed section from a local filing. |

@@ -25,7 +25,7 @@ def require_corpus() -> None:
     missing = [c for c in SOURCE_COMPANIES if not _has_filing(c)]
     if missing:
         pytest.fail(
-            f"Missing local 10-K HTML for {missing}; run ./scripts/download_10k.sh"
+            "Download data with uv run python scripts/download_10k.py before running the tests"
         )
 
 

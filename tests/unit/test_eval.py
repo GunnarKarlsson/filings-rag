@@ -94,7 +94,9 @@ def test_golden_needles_are_in_real_filings() -> None:
     blueprint = load_blueprint(BLUEPRINT_PATH)
     paths = {p.parts[-3]: p for p in list_filing_paths(FILINGS_10K_DIR)}
     if not paths:
-        pytest.fail("Need local 10-Ks; run ./scripts/download_10k.sh")
+        pytest.fail(
+            "Download data with uv run python scripts/download_10k.py before running the tests"
+        )
 
     parsed_cache: dict[str, str] = {}
     for item in items:

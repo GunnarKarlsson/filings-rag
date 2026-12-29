@@ -16,7 +16,9 @@ from filings_rag.store.qdrant import ChunkVectorStore
 def test_list_company_keys_from_corpus() -> None:
     keys = list_company_keys(FILINGS_10K_DIR)
     if not keys:
-        pytest.fail("Need local 10-Ks; run ./scripts/download_10k.sh")
+        pytest.fail(
+            "Download data with uv run python scripts/download_10k.py before running the tests"
+        )
     assert "apple" in keys
     assert "nvidia" in keys
 

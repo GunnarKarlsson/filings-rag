@@ -58,7 +58,7 @@ def status() -> None:
     typer.echo(f"qdrant:       {QDRANT_PATH}  collection={QDRANT_COLLECTION}")
     typer.echo(f"embed_cache:  {EMBEDDING_CACHE_DIR}")
     if not filings:
-        typer.echo("10-K corpus:  missing (run ./scripts/download_10k.sh)")
+        typer.echo("10-K corpus:  missing (run uv run python scripts/download_10k.py)")
         raise typer.Exit(code=1)
 
     companies = sorted({Path(p).parts[-3] for p in filings})

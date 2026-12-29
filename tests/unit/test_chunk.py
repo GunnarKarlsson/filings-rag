@@ -32,7 +32,9 @@ def test_split_short_text_is_single_chunk() -> None:
 @pytest.fixture(scope="module")
 def all_company_chunks() -> dict[str, list]:
     if not any(FILINGS_10K_DIR.glob("*/*/10k.htm")):
-        pytest.fail("Need data/10k/; run ./scripts/download_10k.sh")
+        pytest.fail(
+            "Download data with uv run python scripts/download_10k.py before running the tests"
+        )
     blueprint = load_blueprint(BLUEPRINT_PATH)
     out: dict[str, list] = {}
     for path in list_filing_paths(FILINGS_10K_DIR):

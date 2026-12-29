@@ -18,7 +18,9 @@ def catalog_path(tmp_path: Path) -> Path:
 
 def test_ingest_skip_embed_writes_all_companies(catalog_path: Path) -> None:
     if not any(FILINGS_10K_DIR.glob("*/*/10k.htm")):
-        pytest.fail("Need data/10k/; run ./scripts/download_10k.sh")
+        pytest.fail(
+            "Download data with uv run python scripts/download_10k.py before running the tests"
+        )
 
     result = ingest_filings(
         filings_dir=FILINGS_10K_DIR,
@@ -46,7 +48,9 @@ def test_ingest_skip_embed_writes_all_companies(catalog_path: Path) -> None:
 
 def test_reingest_is_idempotent(catalog_path: Path) -> None:
     if not any(FILINGS_10K_DIR.glob("nvidia/*/10k.htm")):
-        pytest.fail("Need nvidia 10-K; run ./scripts/download_10k.sh")
+        pytest.fail(
+            "Download data with uv run python scripts/download_10k.py before running the tests"
+        )
 
     first = ingest_filings(
         catalog_path=catalog_path,

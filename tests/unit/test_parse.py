@@ -37,7 +37,7 @@ def require_full_corpus() -> list[str]:
     companies = _all_companies()
     if len(companies) < 2:
         pytest.fail(
-            "Need local 10-K HTML under data/10k/; run ./scripts/download_10k.sh"
+            "Download data with uv run python scripts/download_10k.py before running the tests"
         )
     return companies
 
