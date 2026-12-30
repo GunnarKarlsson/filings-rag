@@ -139,4 +139,40 @@ Chunk text is stored separately for each search:
 
 All three copies share the same `chunk_id`, which will be used to merge the two result lists.
 
+### How the fused result is calculated
+
+The merge is implemented in [`src/filings_rag/retrieve/fuse.py`](src/filings_rag/retrieve/fuse.py). It uses **Reciprocal Rank Fusion (RRF)**. `retrieve` does not call it yet.
+
+**1. Only positions count.** Vector search returns cosine scores and BM25 returns BM25 scores, and the two scales cannot be compared. Fusion ignores both scores and uses only each chunk's position in each list, best first.
+
+**2. Each list is numbered.** The first result gets rank 1, the second rank 2, and so on. Each rank is stored under its `chunk_id` so it can be looked up later. If an ID appears twice in one list, only its first position counts.
+
+**3. Each chunk gets a score from its ranks.**
+
+```text
+rrf_score = 1 / (60 + dense_rank) + 1 / (60 + bm25_rank)
+```
+
+If a chunk is missing from one list, that list adds nothing. The constant 60 keeps the gaps between neighbouring ranks small, so a chunk ranked well in both lists can beat a chunk ranked first in only one.
+
+**4. Chunks are sorted and cut.** Every chunk that appears in either list is sorted by:
+
+1. `rrf_score`, highest first.
+2. Dense rank, lowest first, if scores are equal. A chunk missing from the dense list goes after chunks that are in it.
+3. `chunk_id`, alphabetically, if both are still equal.
+
+The first `top_k` chunks are returned.
+
+**Example.** Vector search returns `A, B, C` and BM25 returns `D, B, E`.
+
+| Chunk | Dense rank | BM25 rank | Score | Calculation |
+| --- | --- | --- | --- | --- |
+| B | 2 | 2 | 0.03226 | 1/62 + 1/62 |
+| A | 1 | none | 0.01639 | 1/61 |
+| D | none | 1 | 0.01639 | 1/61 |
+| C | 3 | none | 0.01587 | 1/63 |
+| E | none | 3 | 0.01587 | 1/63 |
+
+The fused order is `B, A, D, C, E`. B wins because both searches found it. A and D tie on score, and A goes first because it has a dense rank. C and E tie the same way.
+
 Packaging (Docker / CI) if you still want that path.
