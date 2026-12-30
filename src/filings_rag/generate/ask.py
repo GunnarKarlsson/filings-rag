@@ -20,7 +20,7 @@ from filings_rag.generate.citations import (
     valid_citation_ids,
 )
 from filings_rag.generate.client import ChatCompleter, ChatCompletionsClient
-from filings_rag.generate.model import AnswerSupport, AskResult
+from filings_rag.generate.model import AnswerSupport, AskResult, AskRun
 from filings_rag.generate.plaintext import to_plain_text
 from filings_rag.generate.prompt import build_messages
 from filings_rag.retrieve import infer_company_key, resolve_company_key, retrieve
@@ -65,6 +65,7 @@ def ask(
     embedder: TextEmbedder | None = None,
     completer: ChatCompleter | None = None,
     min_score: float = ASK_MIN_SCORE,
+    run: AskRun = AskRun.ANSWER,
 ) -> AskResult:
     text = question.strip()
     if not text:
@@ -72,8 +73,12 @@ def ask(
     if top_k < 1:
         raise ValueError("top_k must be >= 1")
     model_override = model.strip() if model is not None and model.strip() else None
-    if completer is None:
-        _require_ask_completions_config(model_override)
+    match run:
+        case AskRun.ANSWER:
+            if completer is None:
+                _require_ask_completions_config(model_override)
+        case AskRun.RETRIEVE_ONLY:
+            pass
 
     company_key = _resolve_ask_company(text, company)
     hits = retrieve(
@@ -86,6 +91,25 @@ def ask(
         embedder=embedder,
     )
     retrieved = tuple(hits)
+
+    match run:
+        case AskRun.RETRIEVE_ONLY:
+            return AskResult(
+                question=text,
+                answer="",
+                support=(
+                    AnswerSupport.NO_EVIDENCE
+                    if not hits
+                    else AnswerSupport.WEAK_EVIDENCE
+                ),
+                citations=(),
+                retrieved=retrieved,
+                company_key=company_key,
+                model=None,
+                run=AskRun.RETRIEVE_ONLY,
+            )
+        case AskRun.ANSWER:
+            pass
 
     if not hits:
         return AskResult(

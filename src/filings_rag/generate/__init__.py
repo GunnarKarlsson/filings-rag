@@ -6,11 +6,12 @@ from filings_rag.generate.client import (
     ChatCompletionsClient,
     ChatCompletionsError,
 )
-from filings_rag.generate.model import AnswerSupport, AskResult, Citation
+from filings_rag.generate.model import AnswerSupport, AskResult, AskRun, Citation
 
 __all__ = [
     "AnswerSupport",
     "AskResult",
+    "AskRun",
     "ChatCompleter",
     "ChatCompletionsClient",
     "ChatCompletionsError",

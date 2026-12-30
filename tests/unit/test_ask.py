@@ -18,7 +18,7 @@ from filings_rag.config import (
     chat_completions_model,
 )
 from filings_rag.embed import TextEmbedder
-from filings_rag.generate import AnswerSupport, ask
+from filings_rag.generate import AnswerSupport, AskRun, ask
 from filings_rag.generate.client import ChatCompletionsClient
 from filings_rag.retrieve import infer_company_key, retrieve
 from filings_rag.retrieve.model import RetrievedChunk
@@ -116,6 +116,57 @@ def test_ask_model_override_is_recorded_on_result(
     )
     assert result.support == AnswerSupport.GROUNDED
     assert result.model == "override-model"
+
+
+def test_ask_dry_run_returns_chunks_without_api_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    if not QDRANT_PATH.exists():
+        pytest.fail("Need indexed vectors; run filings-rag ingest")
+
+    monkeypatch.delenv("CHAT_COMPLETIONS_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_COMPLETIONS_API_URL", raising=False)
+    monkeypatch.delenv("CHAT_COMPLETIONS_MODEL", raising=False)
+    monkeypatch.setattr("filings_rag.config.PROJECT_ROOT", tmp_path)
+
+    fake = FakeCompleter("This should not be called [1].")
+    result = ask(
+        "What net income did Apple report?",
+        company="apple",
+        completer=fake,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+        run=AskRun.RETRIEVE_ONLY,
+    )
+    assert fake.calls == []
+    assert result.run == AskRun.RETRIEVE_ONLY
+    assert result.retrieved
+    assert all(hit.company_key == "apple" for hit in result.retrieved)
+    assert result.citations == ()
+    assert result.model is None
+
+
+def test_cli_ask_dry_run_works_without_api_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.delenv("CHAT_COMPLETIONS_API_KEY", raising=False)
+    monkeypatch.delenv("CHAT_COMPLETIONS_API_URL", raising=False)
+    monkeypatch.delenv("CHAT_COMPLETIONS_MODEL", raising=False)
+    monkeypatch.setattr("filings_rag.config.PROJECT_ROOT", tmp_path)
+    result = CliRunner().invoke(
+        app,
+        [
+            "ask",
+            "What net income did Apple report?",
+            "--company",
+            "apple",
+            "--dry-run",
+        ],
+    )
+    assert result.exit_code == 0
+    combined = (result.stdout or "") + (result.stderr or "")
+    assert "CHAT_COMPLETIONS_API_KEY" not in combined
+    assert "apple" in combined.lower()
+    assert "score=" in combined
 
 
 def test_ask_hedges_when_model_cites_nothing() -> None:

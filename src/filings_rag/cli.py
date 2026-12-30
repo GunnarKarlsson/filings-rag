@@ -19,7 +19,8 @@ from filings_rag.config import (
 )
 from filings_rag.config import ASK_TOP_K_DEFAULT, MissingChatCompletionsConfig
 from filings_rag.eval import CitationEvalSkipped, format_eval_report, run_eval
-from filings_rag.generate import ChatCompletionsError, ask, format_ask_result
+from filings_rag.generate import AskRun, ChatCompletionsError, ask, format_ask_result
+from filings_rag.retrieve.model import RetrievedChunk
 from filings_rag.ingest import ingest_filings
 from filings_rag.parse import format_rows, list_filing_paths, parse_filing
 from filings_rag.quiet import apply_quiet_logging, processing
@@ -284,6 +285,14 @@ def retrieve_cmd(
         typer.echo("No matching chunks.")
         raise typer.Exit(code=1)
 
+    _print_retrieve_hits(hits, preview=preview)
+
+
+def _print_retrieve_hits(
+    hits: list[RetrievedChunk] | tuple[RetrievedChunk, ...],
+    *,
+    preview: int = 280,
+) -> None:
     typer.echo("")
     for i, hit in enumerate(hits, start=1):
         year = f" FY{hit.fiscal_year}" if hit.fiscal_year is not None else ""
@@ -305,6 +314,7 @@ def _print_ask(
     section: str | None,
     top_k: int,
     model: str | None,
+    run: AskRun,
 ) -> None:
     try:
         with processing():
@@ -314,6 +324,7 @@ def _print_ask(
                 section_id=section,
                 top_k=top_k,
                 model=model,
+                run=run,
             )
     except MissingChatCompletionsConfig as exc:
         typer.echo(str(exc), err=True)
@@ -324,8 +335,16 @@ def _print_ask(
     except (FileNotFoundError, ValueError, ConnectionError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
-    typer.echo("")
-    typer.echo(format_ask_result(result), nl=False)
+
+    match result.run:
+        case AskRun.RETRIEVE_ONLY:
+            if not result.retrieved:
+                typer.echo("No matching chunks.")
+                raise typer.Exit(code=1)
+            _print_retrieve_hits(result.retrieved)
+        case AskRun.ANSWER:
+            typer.echo("")
+            typer.echo(format_ask_result(result), nl=False)
 
 
 @app.command("ask")
@@ -361,8 +380,14 @@ def ask_cmd(
         "--model",
         help="Chat Completions model for this call (overrides CHAT_COMPLETIONS_MODEL).",
     ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Retrieve and print chunks only. Do not call Chat Completions.",
+    ),
 ) -> None:
     """Retrieve locally, then answer with Chat Completions and citations."""
+    run = AskRun.RETRIEVE_ONLY if dry_run else AskRun.ANSWER
     if interactive:
         typer.echo("Ask a question (blank line or quit to exit).")
         while True:
@@ -379,13 +404,21 @@ def ask_cmd(
                 section=section,
                 top_k=top_k,
                 model=model,
+                run=run,
             )
         return
 
     if query is None or not query.strip():
         typer.echo("Provide a question, or use filings-rag ask -i.", err=True)
         raise typer.Exit(code=1)
-    _print_ask(query, company=company, section=section, top_k=top_k, model=model)
+    _print_ask(
+        query,
+        company=company,
+        section=section,
+        top_k=top_k,
+        model=model,
+        run=run,
+    )
 
 
 @app.command("eval")

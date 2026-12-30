@@ -16,6 +16,13 @@ class AnswerSupport(Enum):
     NO_EVIDENCE = "no_evidence"
 
 
+class AskRun(Enum):
+    """Whether ask answers with Chat Completions or only retrieves chunks."""
+
+    ANSWER = "answer"
+    RETRIEVE_ONLY = "retrieve_only"
+
+
 @dataclass(frozen=True)
 class Citation:
     citation_id: int
@@ -39,3 +46,4 @@ class AskResult:
     retrieved: tuple[RetrievedChunk, ...]
     company_key: str | None
     model: str | None
+    run: AskRun = AskRun.ANSWER
