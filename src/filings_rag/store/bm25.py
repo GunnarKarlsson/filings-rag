@@ -5,11 +5,10 @@ loading filings_rag.retrieve.lexical imports the retrieve package, which
 imports the store package.
 """
 
-from __future__ import annotations
-
 import sqlite3
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Self
 
 from filings_rag.chunking.model import Chunk
 from filings_rag.retrieve.lexical import fts_match_query, normalize_lexical_text
@@ -51,7 +50,7 @@ class Bm25Store:
     def close(self) -> None:
         self._conn.close()
 
-    def __enter__(self) -> Bm25Store:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *args: object) -> None:

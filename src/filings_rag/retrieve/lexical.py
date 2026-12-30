@@ -1,7 +1,5 @@
 """BM25-only text normalization and FTS5 query building."""
 
-from __future__ import annotations
-
 import re
 
 # FTS5's default tokenizer splits on every punctuation mark, and an unquoted

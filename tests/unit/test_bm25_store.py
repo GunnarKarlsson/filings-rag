@@ -1,7 +1,5 @@
 """FTS5 BM25 index in the SQLite catalog, on real filings."""
 
-from __future__ import annotations
-
 import shutil
 import sqlite3
 from contextlib import closing
