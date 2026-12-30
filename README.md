@@ -70,7 +70,7 @@ For each local `10k.htm`:
 2. **Chunk** — split **each section** into one or more overlapping text **chunks** (~2400 characters, ~300 overlap). A short section is often one chunk; a long one (Risk Factors) becomes many.
 3. **Catalog** — store those chunks in SQLite (`data/indexes/catalog.sqlite`).
 4. **Embed** — turn each chunk into a local vector (`BAAI/bge-small-en-v1.5`, 384 dims) inside this project’s venv, and store vectors under `data/indexes/qdrant/`. Model weights cache under `data/indexes/models/`. “CPU” in logs means the laptop CPU runs the model in-process — not a remote service.
-5. **Retrieve** — embed the query (with the BGE query instruction), filter by company if asked, and return the top matching chunks from the on-disk Qdrant store.
+5. **Retrieve** — run vector search in Qdrant and BM25 keyword search in SQLite, then merge the two rankings and return the top matching chunks. Every returned score is the chunk's cosine similarity to the query.
 6. **Ask** — send the question plus those numbered excerpts to Chat Completions. Keep only citation ids that point at retrieved chunks. If retrieval is weak or the model cites nothing from that set, return a short hedge instead of an ungrounded answer.
 7. **Eval** — run the golden questions, score whether retrieve found the expected filing evidence, whether `ask` returned citations and the expected figures, and whether out-of-scope questions were refused.
 
@@ -129,7 +129,7 @@ Prefer `uv.lock` as the install source of truth.
 
 ## What’s next
 
-Keyword search with **FTS5**, SQLite’s built-in full-text search, is in progress. It will rank chunks by BM25 to help find exact figures and product names, and its results will be merged with the vector search. `ingest` now builds the FTS5 index in `data/indexes/catalog.sqlite`, but `retrieve` still uses vector search alone.
+Keyword search with **FTS5**, SQLite’s built-in full-text search, is in progress. It will rank chunks by BM25 to help find exact figures and product names, and its results will be merged with the vector search. `ingest` builds the FTS5 index in `data/indexes/catalog.sqlite`, and `retrieve` merges vector search and BM25 results.
 
 Chunk text is stored separately for each search:
 
@@ -141,7 +141,7 @@ All three copies share the same `chunk_id`, which will be used to merge the two 
 
 ### How the fused result is calculated
 
-The merge is implemented in [`src/filings_rag/retrieve/fuse.py`](src/filings_rag/retrieve/fuse.py). It uses **Reciprocal Rank Fusion (RRF)**. `retrieve` does not call it yet.
+The merge is implemented in [`src/filings_rag/retrieve/fuse.py`](src/filings_rag/retrieve/fuse.py). It uses **Reciprocal Rank Fusion (RRF)**.
 
 **1. Only positions count.** Vector search returns cosine scores and BM25 returns BM25 scores, and the two scales cannot be compared. Fusion ignores both scores and uses only each chunk's position in each list, best first.
 

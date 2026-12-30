@@ -2,7 +2,8 @@
 
 Import this module directly. It is left out of store/__init__.py because
 loading filings_rag.retrieve.lexical imports the retrieve package, which
-imports the store package.
+imports the store package. For the same reason, the lexical helpers are
+imported inside methods.
 """
 
 import sqlite3
@@ -11,7 +12,6 @@ from pathlib import Path
 from typing import Self
 
 from filings_rag.chunking.model import Chunk
-from filings_rag.retrieve.lexical import fts_match_query, normalize_lexical_text
 
 # Only text is searchable, so a query word cannot match a company or section id.
 _CREATE_TABLE = """
@@ -79,6 +79,9 @@ class Bm25Store:
             self._insert(tuple(row) for row in rows)
 
     def _insert(self, rows: Iterable[tuple[str, str, str, str, str]]) -> None:
+        # Imported here because filings_rag.retrieve loads this module.
+        from filings_rag.retrieve.lexical import normalize_lexical_text
+
         self._conn.executemany(
             _INSERT,
             [
@@ -122,6 +125,9 @@ class Bm25Store:
         Returns (score, catalog chunk row) pairs, highest score first. The row
         holds the original chunk text.
         """
+        # Imported here because filings_rag.retrieve loads this module.
+        from filings_rag.retrieve.lexical import fts_match_query
+
         if top_k < 1:
             raise ValueError("top_k must be >= 1")
         match = fts_match_query(query)

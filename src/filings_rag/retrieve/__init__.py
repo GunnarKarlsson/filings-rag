@@ -1,17 +1,19 @@
-"""Local dense retrieval over indexed 10-K chunks."""
+"""Local retrieval over indexed 10-K chunks: dense, BM25, and the fused default."""
 
 from filings_rag.retrieve.companies import (
     infer_company_key,
     list_company_keys,
     resolve_company_key,
 )
+from filings_rag.retrieve.hybrid import RetrieveKind, retrieve, search
 from filings_rag.retrieve.model import RetrievedChunk
-from filings_rag.retrieve.search import retrieve
 
 __all__ = [
+    "RetrieveKind",
     "RetrievedChunk",
     "infer_company_key",
     "list_company_keys",
     "resolve_company_key",
     "retrieve",
+    "search",
 ]

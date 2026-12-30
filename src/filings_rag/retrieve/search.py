@@ -11,7 +11,7 @@ from filings_rag.retrieve.model import RetrievedChunk
 from filings_rag.store.qdrant import ChunkVectorStore
 
 
-def retrieve(
+def retrieve_dense(
     query: str,
     *,
     company: str | None = None,
@@ -25,6 +25,7 @@ def retrieve(
     Embed the query and return the top matching chunks from Qdrant.
 
     When company is set, resolve it to a company_key and filter search.
+    Each score is a cosine similarity, higher is better.
     """
     text = query.strip()
     if not text:

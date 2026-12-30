@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import shutil
 import uuid
 from dataclasses import dataclass
@@ -210,6 +211,39 @@ class ChunkVectorStore:
             score = float(hit.score) if hit.score is not None else 0.0
             out.append((score, payload))
         return out
+
+    def cosine_scores(
+        self,
+        query_vector: list[float],
+        chunk_ids: list[str],
+    ) -> dict[str, float]:
+        """
+        Cosine similarity between the query and each stored chunk vector.
+
+        Chunks with no stored vector are left out of the result.
+        """
+        if not chunk_ids:
+            return {}
+        self.ensure_collection()
+        id_by_point = {point_id_for_chunk(chunk_id): chunk_id for chunk_id in chunk_ids}
+        records = self._client.retrieve(
+            collection_name=self.collection,
+            ids=list(id_by_point),
+            with_vectors=True,
+            with_payload=False,
+        )
+        query_norm = math.sqrt(sum(x * x for x in query_vector))
+        scores: dict[str, float] = {}
+        for record in records:
+            vector = record.vector
+            if not isinstance(vector, list) or query_norm == 0:
+                continue
+            norm = math.sqrt(sum(x * x for x in vector))
+            if norm == 0:
+                continue
+            dot = sum(x * y for x, y in zip(query_vector, vector, strict=True))
+            scores[id_by_point[str(record.id)]] = dot / (query_norm * norm)
+        return scores
 
     def health(self) -> QdrantStats:
         try:

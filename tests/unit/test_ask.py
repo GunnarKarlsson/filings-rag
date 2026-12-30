@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from filings_rag.embed import TextEmbedder
 from filings_rag.generate import AnswerSupport, ask
 from filings_rag.generate.client import ChatCompletionsClient
 from filings_rag.retrieve import infer_company_key, retrieve
+from filings_rag.retrieve.model import RetrievedChunk
 
 
 class FakeCompleter:
@@ -89,6 +91,53 @@ def test_ask_hedges_when_model_cites_nothing() -> None:
     assert result.support == AnswerSupport.WEAK_EVIDENCE
     assert result.citations == ()
     assert "cite" in result.answer.lower()
+
+
+def _hit(chunk_id: str, score: float) -> RetrievedChunk:
+    return RetrievedChunk(
+        score=score,
+        chunk_id=chunk_id,
+        company_key="apple",
+        company_name="Apple",
+        accession_number="acc",
+        section_id="fs_income",
+        item="8",
+        chunk_index=0,
+        text="Net income 132,175",
+        sec_url="https://www.sec.gov/example.htm",
+        fiscal_year=2026,
+    )
+
+
+def test_ask_hedges_on_low_cosine_even_when_chunk_ranks_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ask_module = importlib.import_module("filings_rag.generate.ask")
+    monkeypatch.setattr(
+        ask_module,
+        "retrieve",
+        lambda *args, **kwargs: [_hit("weak", 0.20)],
+    )
+    fake = FakeCompleter("Apple reported net income of 132,175 [1].")
+    result = ask("What net income did Apple report?", company="apple", completer=fake)
+    assert fake.calls == []
+    assert result.support == AnswerSupport.WEAK_EVIDENCE
+    assert result.citations == ()
+
+
+def test_ask_uses_cosine_not_rank_for_confidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ask_module = importlib.import_module("filings_rag.generate.ask")
+    monkeypatch.setattr(
+        ask_module,
+        "retrieve",
+        lambda *args, **kwargs: [_hit("weak", 0.20), _hit("strong", 0.80)],
+    )
+    fake = FakeCompleter("Apple reported net income of 132,175 [2].")
+    result = ask("What net income did Apple report?", company="apple", completer=fake)
+    assert result.support == AnswerSupport.GROUNDED
+    assert result.citations[0].chunk_id == "strong"
 
 
 def test_missing_api_key_blocks_client_not_retrieve(

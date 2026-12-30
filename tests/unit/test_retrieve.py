@@ -9,7 +9,13 @@ import pytest
 from filings_rag.config import EMBEDDING_CACHE_DIR, EMBEDDING_DIM, FILINGS_10K_DIR
 from filings_rag.embed import TextEmbedder
 from filings_rag.ingest import ingest_filings
-from filings_rag.retrieve import list_company_keys, resolve_company_key, retrieve
+from filings_rag.retrieve import (
+    RetrieveKind,
+    list_company_keys,
+    resolve_company_key,
+    retrieve,
+    search,
+)
 from filings_rag.store.qdrant import ChunkVectorStore
 
 
@@ -59,13 +65,15 @@ def test_retrieve_filtered_by_company(tmp_path: Path) -> None:
         top_k=5,
         qdrant_path=qpath,
         qdrant_collection=collection,
+        catalog_path=catalog,
         embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
     )
     assert hits
     assert len(hits) <= 5
     assert all(h.company_key == "apple" for h in hits)
     assert all(h.text for h in hits)
-    assert hits[0].score >= hits[-1].score
+    # Fused order follows ranks, so cosine scores need not descend.
+    assert all(0.0 < h.score <= 1.0 for h in hits)
 
     # Section filter should only return that section when present.
     sectioned = retrieve(
@@ -75,10 +83,46 @@ def test_retrieve_filtered_by_company(tmp_path: Path) -> None:
         top_k=3,
         qdrant_path=qpath,
         qdrant_collection=collection,
+        catalog_path=catalog,
         embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
     )
     assert sectioned
     assert all(h.section_id == "fs_income" for h in sectioned)
+
+
+def test_hybrid_retrieve_finds_figure_with_cosine_scores(tmp_path: Path) -> None:
+    catalog = tmp_path / "catalog.sqlite"
+    qpath = tmp_path / "qdrant"
+    collection = "filings_chunks_hybrid_test"
+    ingest_filings(
+        catalog_path=catalog,
+        company="apple",
+        skip_embed=False,
+        qdrant_path=qpath,
+        qdrant_collection=collection,
+    )
+    common = dict(
+        company="apple",
+        top_k=5,
+        qdrant_path=qpath,
+        qdrant_collection=collection,
+        catalog_path=catalog,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+
+    hits = retrieve("132,175", **common)
+    assert hits
+    assert any("132,175" in h.text for h in hits)
+    assert all(h.company_key == "apple" for h in hits)
+    assert all(0.0 < h.score <= 1.0 for h in hits)
+
+    dense = search(RetrieveKind.DENSE, "132,175", **common)
+    assert dense[0].score >= dense[-1].score
+
+    bm25 = search(RetrieveKind.BM25, "132,175", **common)
+    assert bm25
+    assert all("132,175" in h.text for h in bm25)
+    assert bm25[0].score > 1.0
 
 
 def test_qdrant_search_empty_filter_still_works(tmp_path: Path) -> None:
