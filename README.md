@@ -36,12 +36,12 @@ To hide Hugging Face / PyTorch load messages and show a one-line spinner while `
 | Command | What it does |
 | --- | --- |
 | `uv run python scripts/download_10k.py` | One-shot download of the 10-K HTML corpus into `data/10k/`. |
-| `uv run filings-rag status` | Show corpus, SQLite catalog, and Qdrant status. |
+| `uv run filings-rag status` | Show corpus, SQLite catalog, BM25 index, and Qdrant status. |
 | `uv run filings-rag blueprint --companies nvidia,apple,microsoft` | Optional rebuild of [`data/blueprint/10k_sections.yaml`](data/blueprint/10k_sections.yaml). The committed checklist is enough to continue. |
 | `uv run filings-rag parse --company nvidia --section fs_income --rows 10` | Preview one parsed section from a local filing. |
-| `uv run filings-rag ingest` | Parse, chunk, write SQLite, and embed into on-disk Qdrant. |
+| `uv run filings-rag ingest` | Parse, chunk, write SQLite and the BM25 index, and embed into on-disk Qdrant. |
 | `uv run filings-rag ingest --company nvidia` | Same ingest path for one company. |
-| `uv run filings-rag ingest --skip-embed` | Parse and chunk into SQLite only. |
+| `uv run filings-rag ingest --skip-embed` | Parse and chunk into SQLite and the BM25 index only. |
 | `uv run filings-rag clear-db` | Delete the SQLite catalog and on-disk Qdrant data. Does not delete `data/10k/`. |
 | `uv run pytest -q` | Run the test suite against the local filings. |
 
@@ -51,8 +51,8 @@ Run these after ingest has written vectors.
 
 | Command | What it does |
 | --- | --- |
-| `uv run filings-rag retrieve "net income" --company apple --top-k 5` | Local vector search. No LLM. |
-| `uv run filings-rag retrieve "data center revenue" --company nvidia` | Same search with the default top-k. |
+| `uv run filings-rag retrieve "net income" --company apple --top-k 5` | Hybrid search: vector search and BM25 keyword search, merged by rank. No LLM. |
+| `uv run filings-rag retrieve "data center revenue" --company nvidia` | Same hybrid search with the default top-k. |
 | `uv run filings-rag ask "What net income did Apple report in its 10-K filed in 2026?"` | Retrieve locally, then answer with Chat Completions and citations. |
 | `uv run filings-rag ask -i` | Ask questions in a loop until a blank line or quit. |
 | `uv run filings-rag eval --retrieve-only` | Score the golden set on retrieval only. |
@@ -129,7 +129,7 @@ Prefer `uv.lock` as the install source of truth.
 
 ## What’s next
 
-Keyword search with **FTS5**, SQLite’s built-in full-text search, is in progress. It will rank chunks by BM25 to help find exact figures and product names, and its results will be merged with the vector search. `ingest` builds the FTS5 index in `data/indexes/catalog.sqlite`, and `retrieve` merges vector search and BM25 results.
+Keyword search uses **FTS5**, SQLite’s built-in full-text search. It ranks chunks by BM25 to help find exact figures and product names, and those results are merged with the vector search. `ingest` builds the FTS5 index in `data/indexes/catalog.sqlite`, and `retrieve` merges vector search and BM25 results.
 
 Chunk text is stored separately for each search:
 
@@ -137,7 +137,7 @@ Chunk text is stored separately for each search:
 2. Qdrant holds another copy of the original text with each vector, which vector search reads.
 3. The SQLite `chunk_fts` table holds a cleaned-up copy for FTS5 to search.
 
-All three copies share the same `chunk_id`, which will be used to merge the two result lists.
+All three copies share the same `chunk_id`, which is used to merge the two result lists.
 
 ### How the fused result is calculated
 

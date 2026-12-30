@@ -30,6 +30,7 @@ from filings_rag.store import (
     clear_catalog,
     clear_vector_store,
 )
+from filings_rag.store.bm25 import Bm25Store
 
 app = typer.Typer(
     name="filings-rag",
@@ -46,7 +47,7 @@ def _root() -> None:
 
 @app.command()
 def status() -> None:
-    """Show corpus, SQLite catalog, and Qdrant vector store status."""
+    """Show corpus, SQLite catalog, BM25 index, and Qdrant vector store status."""
     filings = (
         sorted(FILINGS_10K_DIR.glob("*/*/10k.htm")) if FILINGS_10K_DIR.is_dir() else []
     )
@@ -76,6 +77,10 @@ def status() -> None:
             typer.echo(
                 f"last ingest:  mode={stats.last_run_mode} at {stats.last_run_at}"
             )
+        with Bm25Store(CATALOG_PATH) as keywords:
+            indexed = keywords.count_chunks()
+        match = "matches catalog" if indexed == stats.chunks else "does not match catalog"
+        typer.echo(f"bm25 index:   {indexed} chunk(s), {match}")
     else:
         typer.echo("catalog DB:   missing (run: filings-rag ingest [--skip-embed])")
 
