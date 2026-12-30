@@ -9,8 +9,9 @@ from filings_rag.config import (
     ASK_TOP_K_DEFAULT,
     QDRANT_COLLECTION,
     QDRANT_PATH,
+    chat_completions_api_key,
+    chat_completions_api_url,
     chat_completions_model,
-    require_chat_completions_config,
 )
 from filings_rag.embed import TextEmbedder
 from filings_rag.generate.citations import (
@@ -44,11 +45,21 @@ def _resolve_ask_company(question: str, company: str | None) -> str | None:
     return infer_company_key(question)
 
 
+def _require_ask_completions_config(model: str | None) -> None:
+    """Key and URL are always required. Env model is required only without --model."""
+    chat_completions_api_key()
+    chat_completions_api_url()
+    if model is None or not model.strip():
+        chat_completions_model()
+
+
 def ask(
     question: str,
     *,
     company: str | None = None,
+    section_id: str | None = None,
     top_k: int = ASK_TOP_K_DEFAULT,
+    model: str | None = None,
     qdrant_path: Path = QDRANT_PATH,
     qdrant_collection: str = QDRANT_COLLECTION,
     embedder: TextEmbedder | None = None,
@@ -60,13 +71,15 @@ def ask(
         raise ValueError("question is empty")
     if top_k < 1:
         raise ValueError("top_k must be >= 1")
+    model_override = model.strip() if model is not None and model.strip() else None
     if completer is None:
-        require_chat_completions_config()
+        _require_ask_completions_config(model_override)
 
     company_key = _resolve_ask_company(text, company)
     hits = retrieve(
         text,
         company=company_key,
+        section_id=section_id,
         top_k=top_k,
         qdrant_path=qdrant_path,
         qdrant_collection=qdrant_collection,
@@ -99,8 +112,12 @@ def ask(
         )
 
     if completer is None:
-        completer = ChatCompletionsClient()
-    model_name = getattr(completer, "model", None) or chat_completions_model()
+        completer = ChatCompletionsClient(model=model_override)
+    model_name = (
+        model_override
+        or getattr(completer, "model", None)
+        or chat_completions_model()
+    )
     messages = build_messages(text, hits, weak_evidence=False)
     raw = completer.complete(messages)
     cleaned = to_plain_text(strip_invalid_citations(raw, len(hits)))

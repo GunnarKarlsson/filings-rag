@@ -302,11 +302,19 @@ def _print_ask(
     question: str,
     *,
     company: str | None,
+    section: str | None,
     top_k: int,
+    model: str | None,
 ) -> None:
     try:
         with processing():
-            result = ask(question, company=company, top_k=top_k)
+            result = ask(
+                question,
+                company=company,
+                section_id=section,
+                top_k=top_k,
+                model=model,
+            )
     except MissingChatCompletionsConfig as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
@@ -337,11 +345,21 @@ def ask_cmd(
         "--company",
         help="Company name, ticker, or data/10k/ key (filters retrieve).",
     ),
+    section: str | None = typer.Option(
+        None,
+        "--section",
+        help="Optional blueprint section id filter (fs_income, item_1a, …).",
+    ),
     top_k: int = typer.Option(
         ASK_TOP_K_DEFAULT,
         "--top-k",
         min=1,
         help="How many chunks to retrieve before answering.",
+    ),
+    model: str | None = typer.Option(
+        None,
+        "--model",
+        help="Chat Completions model for this call (overrides CHAT_COMPLETIONS_MODEL).",
     ),
 ) -> None:
     """Retrieve locally, then answer with Chat Completions and citations."""
@@ -355,13 +373,19 @@ def ask_cmd(
                 break
             if not line or line.lower() in {"quit", "exit", "q"}:
                 break
-            _print_ask(line, company=company, top_k=top_k)
+            _print_ask(
+                line,
+                company=company,
+                section=section,
+                top_k=top_k,
+                model=model,
+            )
         return
 
     if query is None or not query.strip():
         typer.echo("Provide a question, or use filings-rag ask -i.", err=True)
         raise typer.Exit(code=1)
-    _print_ask(query, company=company, top_k=top_k)
+    _print_ask(query, company=company, section=section, top_k=top_k, model=model)
 
 
 @app.command("eval")

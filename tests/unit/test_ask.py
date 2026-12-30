@@ -80,6 +80,44 @@ def test_ask_uses_retrieved_chunks_and_keeps_valid_citations() -> None:
     assert result.citations[0].chunk_id in retrieved_ids
 
 
+def test_ask_section_filter_keeps_chunks_in_section() -> None:
+    if not QDRANT_PATH.exists():
+        pytest.fail("Need indexed vectors; run filings-rag ingest")
+
+    fake = FakeCompleter("Apple reported net income in the income statement [1].")
+    result = ask(
+        "What net income did Apple report?",
+        company="apple",
+        section_id="fs_income",
+        top_k=5,
+        completer=fake,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+    assert result.retrieved
+    assert all(hit.section_id == "fs_income" for hit in result.retrieved)
+    assert all(hit.company_key == "apple" for hit in result.retrieved)
+
+
+def test_ask_model_override_is_recorded_on_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ask_module = importlib.import_module("filings_rag.generate.ask")
+    monkeypatch.setattr(
+        ask_module,
+        "retrieve",
+        lambda *args, **kwargs: [_hit("income", 0.80)],
+    )
+    fake = FakeCompleter("Apple reported net income of 132,175 [1].")
+    result = ask(
+        "What net income did Apple report?",
+        company="apple",
+        completer=fake,
+        model="override-model",
+    )
+    assert result.support == AnswerSupport.GROUNDED
+    assert result.model == "override-model"
+
+
 def test_ask_hedges_when_model_cites_nothing() -> None:
     fake = FakeCompleter("Apple made a lot of money last year.")
     result = ask(
