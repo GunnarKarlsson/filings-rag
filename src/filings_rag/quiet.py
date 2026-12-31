@@ -15,6 +15,10 @@ from typing import TextIO
 from filings_rag.config import log_quiet
 
 _SPINNER_FRAMES = "|/-\\"
+# Same muted orange as the ask answer.
+CLI_ACCENT_FG = (196, 124, 72)
+_ACCENT = f"\x1b[38;2;{CLI_ACCENT_FG[0]};{CLI_ACCENT_FG[1]};{CLI_ACCENT_FG[2]}m"
+_RESET = "\x1b[0m"
 
 
 def apply_quiet_logging() -> None:
@@ -96,7 +100,7 @@ def processing(message: str = "processing") -> Iterator[None]:
             i = 0
             while not stop.wait(0.1):
                 frame = _SPINNER_FRAMES[i % len(_SPINNER_FRAMES)]
-                display.write(f"\r{frame} {message}")
+                display.write(f"\r{_ACCENT}{frame} {message}{_RESET}")
                 display.flush()
                 i += 1
 

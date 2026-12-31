@@ -1,5 +1,6 @@
 """CLI entrypoint (Typer)."""
 
+import sys
 from pathlib import Path
 
 import typer
@@ -19,11 +20,17 @@ from filings_rag.config import (
 )
 from filings_rag.config import ASK_TOP_K_DEFAULT, MissingChatCompletionsConfig
 from filings_rag.eval import CitationEvalSkipped, format_eval_report, run_eval
-from filings_rag.generate import AskRun, ChatCompletionsError, ask, format_ask_result
+from filings_rag.generate import (
+    AskResult,
+    AskRun,
+    ChatCompletionsError,
+    ask,
+    format_ask_result,
+)
 from filings_rag.retrieve.model import RetrievedChunk
 from filings_rag.ingest import ingest_filings
 from filings_rag.parse import format_rows, list_filing_paths, parse_filing
-from filings_rag.quiet import apply_quiet_logging, processing
+from filings_rag.quiet import CLI_ACCENT_FG, apply_quiet_logging, processing
 from filings_rag.retrieve import retrieve
 from filings_rag.store import (
     Catalog,
@@ -38,6 +45,10 @@ app = typer.Typer(
     help="Ask questions over local SEC 10-K filings (RAG + Chat Completions).",
     no_args_is_help=True,
 )
+
+# Muted orange for the answer paragraph. Citations use a muted light blue.
+_ASK_ANSWER_FG = CLI_ACCENT_FG
+_ASK_CITATION_FG = (140, 176, 196)
 
 
 @app.callback()
@@ -307,6 +318,20 @@ def _print_retrieve_hits(
         typer.echo("")
 
 
+def _echo_ask_result(result: AskResult) -> None:
+    formatted = format_ask_result(result)
+    answer, sep, rest = formatted.partition("\n")
+    if answer and sys.stdout.isatty():
+        typer.echo(typer.style(answer, fg=_ASK_ANSWER_FG))
+    else:
+        typer.echo(answer)
+    if sep:
+        if rest and sys.stdout.isatty():
+            typer.echo(typer.style(rest.rstrip("\n"), fg=_ASK_CITATION_FG))
+        else:
+            typer.echo(rest, nl=False)
+
+
 def _print_ask(
     question: str,
     *,
@@ -344,7 +369,7 @@ def _print_ask(
             _print_retrieve_hits(result.retrieved)
         case AskRun.ANSWER:
             typer.echo("")
-            typer.echo(format_ask_result(result), nl=False)
+            _echo_ask_result(result)
 
 
 @app.command("ask")
