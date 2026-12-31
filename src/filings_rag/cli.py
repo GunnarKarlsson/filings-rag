@@ -271,7 +271,7 @@ def retrieve_cmd(
         5,
         "--top-k",
         min=1,
-        help="How many chunks to return.",
+        help="How many ordinary retrieve chunks to return, besides blueprint matches.",
     ),
     preview: int = typer.Option(
         280,
@@ -398,7 +398,7 @@ def ask_cmd(
         ASK_TOP_K_DEFAULT,
         "--top-k",
         min=1,
-        help="How many chunks to retrieve before answering.",
+        help="How many ordinary retrieve chunks to use, besides blueprint matches.",
     ),
     model: str | None = typer.Option(
         None,

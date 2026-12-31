@@ -6,10 +6,16 @@ from pathlib import Path
 
 from filings_rag.config import CATALOG_PATH, QDRANT_COLLECTION, QDRANT_PATH
 from filings_rag.embed import TextEmbedder
+from filings_rag.retrieve.blueprint_match import (
+    match_blueprint_sections,
+    merge_blueprint_and_general,
+)
 from filings_rag.retrieve.bm25 import retrieve_bm25
 from filings_rag.retrieve.fuse import fuse_rrf
 from filings_rag.retrieve.model import RetrievedChunk
+from filings_rag.retrieve.companies import resolve_company_key
 from filings_rag.retrieve.search import retrieve_dense
+from filings_rag.store.catalog import Catalog
 from filings_rag.store.qdrant import ChunkVectorStore
 
 
@@ -96,10 +102,75 @@ def retrieve(
     Run dense and BM25 search, fuse their rankings, and return the top_k chunks.
 
     Every returned score is a cosine similarity, whichever search found the chunk.
+    When the question matches blueprint sections, those chunks are included first
+    and the ordinary top_k retrieve results are appended after them.
     """
     if top_k < 1:
         raise ValueError("top_k must be >= 1")
 
+    general = _hybrid_retrieve(
+        query,
+        company=company,
+        section_id=section_id,
+        top_k=top_k,
+        catalog_path=catalog_path,
+        qdrant_path=qdrant_path,
+        qdrant_collection=qdrant_collection,
+        embedder=embedder,
+    )
+    if section_id is not None:
+        return general
+
+    matched = match_blueprint_sections(query)
+    if not matched:
+        return general
+
+    blueprint_hits: list[RetrievedChunk] = []
+    for matched_section in matched:
+        section_top_k = _section_chunk_count(
+            catalog_path,
+            company=company,
+            section_id=matched_section,
+        )
+        if section_top_k < 1:
+            continue
+        blueprint_hits.extend(
+            _hybrid_retrieve(
+                query,
+                company=company,
+                section_id=matched_section,
+                top_k=section_top_k,
+                catalog_path=catalog_path,
+                qdrant_path=qdrant_path,
+                qdrant_collection=qdrant_collection,
+                embedder=embedder,
+            )
+        )
+    return merge_blueprint_and_general(blueprint_hits, general)
+
+
+def _section_chunk_count(
+    catalog_path: Path,
+    *,
+    company: str | None,
+    section_id: str,
+) -> int:
+    company_key = resolve_company_key(company) if company is not None else None
+    with Catalog(catalog_path) as catalog:
+        return catalog.count_chunks(company_key=company_key, section_id=section_id)
+
+
+def _hybrid_retrieve(
+    query: str,
+    *,
+    company: str | None,
+    section_id: str | None,
+    top_k: int,
+    catalog_path: Path,
+    qdrant_path: Path,
+    qdrant_collection: str,
+    embedder: TextEmbedder | None,
+) -> list[RetrievedChunk]:
     pool = candidate_pool_size(top_k)
     common = dict(
         company=company,

@@ -232,6 +232,27 @@ class Catalog:
         ).fetchone()
         return int(row["n"])
 
+    def count_chunks(
+        self,
+        *,
+        company_key: str | None = None,
+        section_id: str | None = None,
+    ) -> int:
+        clauses: list[str] = []
+        params: list[object] = []
+        if company_key:
+            clauses.append("company_key = ?")
+            params.append(company_key)
+        if section_id:
+            clauses.append("section_id = ?")
+            params.append(section_id)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        row = self._conn.execute(
+            f"SELECT COUNT(*) AS n FROM chunk {where}",
+            params,
+        ).fetchone()
+        return int(row["n"])
+
     def fetch_chunks(
         self,
         *,

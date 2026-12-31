@@ -27,9 +27,9 @@ CHAT_COMPLETIONS_MODEL_ENV = "CHAT_COMPLETIONS_MODEL"
 ASK_TOP_K_DEFAULT = 5
 # Cosine scores from bge-small are typically well above this for on-topic hits.
 ASK_MIN_SCORE = 0.45
-# Guard for the excerpt block sent to Chat Completions. Five ~2400-char chunks
-# fit under this; a larger --top-k drops the lowest-cosine chunks first.
-ASK_CONTEXT_CHARS = 16000
+# Guard for the excerpt block sent to Chat Completions. Blueprint chunks and
+# ordinary retrieve chunks are sent together, so the cap is 160,000 characters.
+ASK_CONTEXT_CHARS = 160000
 LOG_QUIET_ENV = "LOG_QUIET"
 
 

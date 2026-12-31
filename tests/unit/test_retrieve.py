@@ -6,7 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from filings_rag.config import EMBEDDING_CACHE_DIR, EMBEDDING_DIM, FILINGS_10K_DIR
+from filings_rag.config import (
+    CATALOG_PATH,
+    EMBEDDING_CACHE_DIR,
+    EMBEDDING_DIM,
+    FILINGS_10K_DIR,
+    QDRANT_PATH,
+)
 from filings_rag.embed import TextEmbedder
 from filings_rag.ingest import ingest_filings
 from filings_rag.retrieve import (
@@ -69,7 +75,8 @@ def test_retrieve_filtered_by_company(tmp_path: Path) -> None:
         embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
     )
     assert hits
-    assert len(hits) <= 5
+    assert any(h.section_id == "fs_income" for h in hits)
+    assert any(h.section_id != "fs_income" for h in hits)
     assert all(h.company_key == "apple" for h in hits)
     assert all(h.text for h in hits)
     # Fused order follows ranks, so cosine scores need not descend.
@@ -123,6 +130,44 @@ def test_hybrid_retrieve_finds_figure_with_cosine_scores(tmp_path: Path) -> None
     assert bm25
     assert all("132,175" in h.text for h in bm25)
     assert bm25[0].score > 1.0
+
+
+def test_income_retrieve_includes_fs_income_and_general_chunks() -> None:
+    if not QDRANT_PATH.exists() or not CATALOG_PATH.exists():
+        pytest.fail("Need indexed vectors; run filings-rag ingest")
+    embedder = TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR)
+    for company, question, needle in (
+        ("apple", "What net income did Apple report?", "132,175"),
+        ("microsoft", "What net income did Microsoft report?", "133,749"),
+        ("microsoft", "What total revenue did Microsoft report?", "331,839"),
+        ("apple", "What profit did Apple report?", "132,175"),
+        ("microsoft", "What profit did Microsoft report?", "133,749"),
+        ("apple", "Did Apple lose money in 2025", "112,010"),
+        ("apple", "Did Apple's earnings increase year on year?", "132,175"),
+    ):
+        hits = retrieve(
+            question,
+            company=company,
+            top_k=5,
+            embedder=embedder,
+        )
+        assert hits[0].section_id == "fs_income"
+        assert any(hit.section_id == "fs_income" and needle in hit.text for hit in hits)
+        assert any(hit.section_id != "fs_income" for hit in hits)
+
+
+def test_beyond_income_keeps_general_retrieve_chunks() -> None:
+    if not QDRANT_PATH.exists() or not CATALOG_PATH.exists():
+        pytest.fail("Need indexed vectors; run filings-rag ingest")
+    hits = retrieve(
+        "beyond income what stands out for apple?",
+        company="apple",
+        top_k=5,
+        embedder=TextEmbedder(cache_dir=EMBEDDING_CACHE_DIR),
+    )
+    assert any(hit.section_id == "fs_income" for hit in hits)
+    assert any(hit.section_id != "fs_income" for hit in hits)
+    assert len(hits) > 5
 
 
 def test_qdrant_search_empty_filter_still_works(tmp_path: Path) -> None:
