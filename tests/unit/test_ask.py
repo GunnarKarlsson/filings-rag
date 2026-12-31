@@ -20,7 +20,7 @@ from filings_rag.config import (
 from filings_rag.embed import TextEmbedder
 from filings_rag.generate import AnswerSupport, AskRun, ask
 from filings_rag.generate.client import ChatCompletionsClient
-from filings_rag.retrieve import infer_company_key, retrieve
+from filings_rag.retrieve import infer_company_key, infer_company_keys, retrieve
 from filings_rag.retrieve.model import RetrievedChunk
 
 
@@ -41,6 +41,11 @@ def test_infer_company_from_question() -> None:
     assert infer_company_key("NVIDIA data center revenue") == "nvidia"
     assert infer_company_key("Compare Apple and Microsoft revenue") is None
     assert infer_company_key("What was net income?") is None
+    assert infer_company_keys("Compare Apple and Microsoft revenue") == (
+        "apple",
+        "microsoft",
+    )
+    assert infer_company_keys("What was net income?") == ()
 
 
 def test_ask_uses_retrieved_chunks_and_keeps_valid_citations() -> None:
@@ -185,17 +190,23 @@ def test_ask_hedges_when_model_cites_nothing() -> None:
     assert "cite" in result.answer.lower()
 
 
-def _hit(chunk_id: str, score: float) -> RetrievedChunk:
+def _hit(
+    chunk_id: str,
+    score: float,
+    *,
+    company_key: str = "apple",
+    text: str = "Net income 132,175",
+) -> RetrievedChunk:
     return RetrievedChunk(
         score=score,
         chunk_id=chunk_id,
-        company_key="apple",
-        company_name="Apple",
+        company_key=company_key,
+        company_name=company_key.replace("_", " ").title(),
         accession_number="acc",
         section_id="fs_income",
         item="8",
         chunk_index=0,
-        text="Net income 132,175",
+        text=text,
         sec_url="https://www.sec.gov/example.htm",
         fiscal_year=2026,
     )
@@ -215,6 +226,84 @@ def test_ask_hedges_on_low_cosine_even_when_chunk_ranks_first(
     assert fake.calls == []
     assert result.support == AnswerSupport.WEAK_EVIDENCE
     assert result.citations == ()
+
+
+def test_ask_compare_question_retrieves_each_named_company(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ask_module = importlib.import_module("filings_rag.generate.ask")
+    calls: list[str | None] = []
+
+    def fake_retrieve(query: str, **kwargs: object) -> list[RetrievedChunk]:
+        company = kwargs.get("company")
+        calls.append(company if isinstance(company, str) else None)
+        if company == "apple":
+            return [_hit("apple-hit", 0.80, text="Total net sales 478,834")]
+        if company == "microsoft":
+            return [
+                _hit(
+                    "msft-hit",
+                    0.78,
+                    company_key="microsoft",
+                    text="Total revenue 331,839",
+                )
+            ]
+        return [_hit("unfiltered", 0.90, company_key="nvidia")]
+
+    monkeypatch.setattr(ask_module, "retrieve", fake_retrieve)
+    fake = FakeCompleter(
+        "Apple reported 478,834 [1]. Microsoft reported 331,839 [2]."
+    )
+    result = ask(
+        "What total net sales did Apple report, and what total revenue did Microsoft report?",
+        completer=fake,
+        run=AskRun.RETRIEVE_ONLY,
+    )
+    assert calls == ["apple", "microsoft"]
+    assert [hit.company_key for hit in result.retrieved] == ["apple", "microsoft"]
+    assert result.company_key is None
+    assert fake.calls == []
+
+
+def test_ask_single_company_question_still_filters_to_that_company(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ask_module = importlib.import_module("filings_rag.generate.ask")
+    calls: list[str | None] = []
+
+    def fake_retrieve(query: str, **kwargs: object) -> list[RetrievedChunk]:
+        company = kwargs.get("company")
+        calls.append(company if isinstance(company, str) else None)
+        return [_hit("apple-hit", 0.80)]
+
+    monkeypatch.setattr(ask_module, "retrieve", fake_retrieve)
+    fake = FakeCompleter("Apple reported net income of 132,175 [1].")
+    result = ask("What net income did Apple report?", completer=fake)
+    assert calls == ["apple"]
+    assert result.company_key == "apple"
+    assert all(hit.company_key == "apple" for hit in result.retrieved)
+
+
+def test_ask_company_flag_overrides_compare_question(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ask_module = importlib.import_module("filings_rag.generate.ask")
+    calls: list[str | None] = []
+
+    def fake_retrieve(query: str, **kwargs: object) -> list[RetrievedChunk]:
+        company = kwargs.get("company")
+        calls.append(company if isinstance(company, str) else None)
+        return [_hit("apple-hit", 0.80)]
+
+    monkeypatch.setattr(ask_module, "retrieve", fake_retrieve)
+    fake = FakeCompleter("Apple reported net income of 132,175 [1].")
+    result = ask(
+        "What total net sales did Apple report, and what total revenue did Microsoft report?",
+        company="apple",
+        completer=fake,
+    )
+    assert calls == ["apple"]
+    assert result.company_key == "apple"
 
 
 def test_ask_tiny_budget_drops_lower_score_chunks_from_prompt(

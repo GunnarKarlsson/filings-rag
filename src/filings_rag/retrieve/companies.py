@@ -70,6 +70,55 @@ def resolve_company_key(
     )
 
 
+def _company_phrases(keys: list[str]) -> list[tuple[str, str]]:
+    phrases: list[tuple[str, str]] = []
+    for key in keys:
+        phrases.append((key.replace("_", " "), key))
+        phrases.append((key, key))
+    for alias, key in _ALIASES.items():
+        if key in keys:
+            phrases.append((alias, key))
+    return phrases
+
+
+def _first_mention(
+    text: str,
+    key: str,
+    phrases: list[tuple[str, str]],
+) -> int | None:
+    """Return the earliest index where this company key is named, or None."""
+    lowered = text.lower()
+    first: int | None = None
+    for phrase, phrase_key in phrases:
+        if phrase_key != key:
+            continue
+        match = re.search(r"\b" + re.escape(phrase.lower()) + r"\b", lowered)
+        if match is None:
+            continue
+        if first is None or match.start() < first:
+            first = match.start()
+    return first
+
+
+def _named_company_keys(
+    text: str,
+    *,
+    filings_dir: Path,
+) -> tuple[str, ...]:
+    keys = list_company_keys(filings_dir)
+    if not keys or not text.strip():
+        return ()
+
+    phrases = _company_phrases(keys)
+    found: list[tuple[int, str]] = []
+    for key in keys:
+        at = _first_mention(text, key, phrases)
+        if at is not None:
+            found.append((at, key))
+    found.sort()
+    return tuple(key for _, key in found)
+
+
 def infer_company_key(
     text: str,
     *,
@@ -80,24 +129,20 @@ def infer_company_key(
 
     Ambiguous or unnamed questions return None so search stays unfiltered.
     """
-    keys = list_company_keys(filings_dir)
-    if not keys or not text.strip():
-        return None
-
-    phrases: list[tuple[str, str]] = []
-    for key in keys:
-        phrases.append((key.replace("_", " "), key))
-        phrases.append((key, key))
-    for alias, key in _ALIASES.items():
-        if key in keys:
-            phrases.append((alias, key))
-
-    found: set[str] = set()
-    lowered = text.lower()
-    for phrase, key in sorted(phrases, key=lambda item: len(item[0]), reverse=True):
-        pattern = r"\b" + re.escape(phrase.lower()) + r"\b"
-        if re.search(pattern, lowered):
-            found.add(key)
+    found = _named_company_keys(text, filings_dir=filings_dir)
     if len(found) == 1:
-        return next(iter(found))
+        return found[0]
     return None
+
+
+def infer_company_keys(
+    text: str,
+    *,
+    filings_dir: Path = FILINGS_10K_DIR,
+) -> tuple[str, ...]:
+    """
+    Return local company keys named in the question, in the order they appear.
+
+    Unnamed questions return an empty tuple.
+    """
+    return _named_company_keys(text, filings_dir=filings_dir)

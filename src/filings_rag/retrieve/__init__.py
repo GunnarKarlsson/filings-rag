@@ -2,6 +2,7 @@
 
 from filings_rag.retrieve.companies import (
     infer_company_key,
+    infer_company_keys,
     list_company_keys,
     resolve_company_key,
 )
@@ -12,6 +13,7 @@ __all__ = [
     "RetrieveKind",
     "RetrievedChunk",
     "infer_company_key",
+    "infer_company_keys",
     "list_company_keys",
     "resolve_company_key",
     "retrieve",

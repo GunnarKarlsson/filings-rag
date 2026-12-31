@@ -24,7 +24,13 @@ from filings_rag.generate.client import ChatCompleter, ChatCompletionsClient
 from filings_rag.generate.model import AnswerSupport, AskResult, AskRun
 from filings_rag.generate.plaintext import to_plain_text
 from filings_rag.generate.prompt import build_messages, fit_hits_to_budget
-from filings_rag.retrieve import infer_company_key, resolve_company_key, retrieve
+from filings_rag.retrieve import (
+    infer_company_key,
+    infer_company_keys,
+    resolve_company_key,
+    retrieve,
+)
+from filings_rag.retrieve.model import RetrievedChunk
 
 _NO_EVIDENCE = (
     "I cannot answer from the retrieved 10-K text. "
@@ -40,10 +46,51 @@ _UNCITED = (
 )
 
 
-def _resolve_ask_company(question: str, company: str | None) -> str | None:
+def _retrieve_ask_hits(
+    question: str,
+    *,
+    company: str | None,
+    section_id: str | None,
+    top_k: int,
+    qdrant_path: Path,
+    qdrant_collection: str,
+    embedder: TextEmbedder | None,
+) -> tuple[list[RetrievedChunk], str | None]:
+    """
+    Retrieve chunks for ask.
+
+    An explicit company filters to that company. A question that names two or
+    more local companies retrieves once per company and concatenates the hits.
+    """
+    retrieve_kwargs = dict(
+        section_id=section_id,
+        top_k=top_k,
+        qdrant_path=qdrant_path,
+        qdrant_collection=qdrant_collection,
+        embedder=embedder,
+    )
     if company is not None and company.strip():
-        return resolve_company_key(company)
-    return infer_company_key(question)
+        company_key = resolve_company_key(company)
+        return (
+            retrieve(question, company=company_key, **retrieve_kwargs),
+            company_key,
+        )
+
+    company_key = infer_company_key(question)
+    if company_key is not None:
+        return (
+            retrieve(question, company=company_key, **retrieve_kwargs),
+            company_key,
+        )
+
+    named = infer_company_keys(question)
+    if len(named) >= 2:
+        hits: list[RetrievedChunk] = []
+        for key in named:
+            hits.extend(retrieve(question, company=key, **retrieve_kwargs))
+        return hits, None
+
+    return retrieve(question, company=None, **retrieve_kwargs), None
 
 
 def _require_ask_completions_config(model: str | None) -> None:
@@ -84,10 +131,9 @@ def ask(
         case AskRun.RETRIEVE_ONLY:
             pass
 
-    company_key = _resolve_ask_company(text, company)
-    hits = retrieve(
+    hits, company_key = _retrieve_ask_hits(
         text,
-        company=company_key,
+        company=company,
         section_id=section_id,
         top_k=top_k,
         qdrant_path=qdrant_path,
