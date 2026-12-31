@@ -48,3 +48,4 @@ class AskResult:
     company_key: str | None
     model: str | None
     run: AskRun = AskRun.ANSWER
+    dropped_chunks: int = 0

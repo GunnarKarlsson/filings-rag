@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from filings_rag.config import (
+    ASK_CONTEXT_CHARS,
     ASK_MIN_SCORE,
     ASK_TOP_K_DEFAULT,
     QDRANT_COLLECTION,
@@ -22,7 +23,7 @@ from filings_rag.generate.citations import (
 from filings_rag.generate.client import ChatCompleter, ChatCompletionsClient
 from filings_rag.generate.model import AnswerSupport, AskResult, AskRun
 from filings_rag.generate.plaintext import to_plain_text
-from filings_rag.generate.prompt import build_messages
+from filings_rag.generate.prompt import build_messages, fit_hits_to_budget
 from filings_rag.retrieve import infer_company_key, resolve_company_key, retrieve
 
 _NO_EVIDENCE = (
@@ -66,12 +67,15 @@ def ask(
     completer: ChatCompleter | None = None,
     min_score: float = ASK_MIN_SCORE,
     run: AskRun = AskRun.ANSWER,
+    context_chars: int = ASK_CONTEXT_CHARS,
 ) -> AskResult:
     text = question.strip()
     if not text:
         raise ValueError("question is empty")
     if top_k < 1:
         raise ValueError("top_k must be >= 1")
+    if context_chars < 1:
+        raise ValueError("context_chars must be >= 1")
     model_override = model.strip() if model is not None and model.strip() else None
     match run:
         case AskRun.ANSWER:
@@ -135,6 +139,9 @@ def ask(
             model=None,
         )
 
+    prompt_hits, dropped_chunks = fit_hits_to_budget(hits, max_chars=context_chars)
+    prompt_retrieved = tuple(prompt_hits)
+
     if completer is None:
         completer = ChatCompletionsClient(model=model_override)
     model_name = (
@@ -142,29 +149,31 @@ def ask(
         or getattr(completer, "model", None)
         or chat_completions_model()
     )
-    messages = build_messages(text, hits, weak_evidence=False)
+    messages = build_messages(text, prompt_hits, weak_evidence=False)
     raw = completer.complete(messages)
-    cleaned = to_plain_text(strip_invalid_citations(raw, len(hits)))
-    cited_ids = valid_citation_ids(cleaned, len(hits))
+    cleaned = to_plain_text(strip_invalid_citations(raw, len(prompt_hits)))
+    cited_ids = valid_citation_ids(cleaned, len(prompt_hits))
     if not cited_ids:
         return AskResult(
             question=text,
             answer=_UNCITED,
             support=AnswerSupport.WEAK_EVIDENCE,
             citations=(),
-            retrieved=retrieved,
+            retrieved=prompt_retrieved,
             company_key=company_key,
             model=str(model_name),
+            dropped_chunks=dropped_chunks,
         )
 
     return AskResult(
         question=text,
         answer=cleaned,
         support=AnswerSupport.GROUNDED,
-        citations=citations_from_hits(cited_ids, hits),
-        retrieved=retrieved,
+        citations=citations_from_hits(cited_ids, prompt_hits),
+        retrieved=prompt_retrieved,
         company_key=company_key,
         model=str(model_name),
+        dropped_chunks=dropped_chunks,
     )
 
 

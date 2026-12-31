@@ -21,6 +21,32 @@ Rules:
 """
 
 
+def fit_hits_to_budget(
+    hits: list[RetrievedChunk] | tuple[RetrievedChunk, ...],
+    *,
+    max_chars: int,
+) -> tuple[list[RetrievedChunk], int]:
+    """
+    Drop lowest-cosine chunks until the excerpt block fits max_chars.
+
+    Keeps at least one chunk when any hit exists. Remaining chunks stay in
+    their original retrieve order. Returns the kept hits and how many were
+    dropped.
+    """
+    if max_chars < 1:
+        raise ValueError("max_chars must be >= 1")
+    kept = list(hits)
+    if not kept:
+        return [], 0
+    while len(kept) > 1 and len(format_excerpts(kept)) > max_chars:
+        drop_at = min(
+            range(len(kept)),
+            key=lambda i: (kept[i].score, -i),
+        )
+        del kept[drop_at]
+    return kept, len(hits) - len(kept)
+
+
 def format_excerpts(hits: list[RetrievedChunk] | tuple[RetrievedChunk, ...]) -> str:
     blocks: list[str] = []
     for i, hit in enumerate(hits, start=1):

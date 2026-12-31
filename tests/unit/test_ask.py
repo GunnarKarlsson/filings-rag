@@ -217,6 +217,36 @@ def test_ask_hedges_on_low_cosine_even_when_chunk_ranks_first(
     assert result.citations == ()
 
 
+def test_ask_tiny_budget_drops_lower_score_chunks_from_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ask_module = importlib.import_module("filings_rag.generate.ask")
+    low = _hit("low", 0.50)
+    high = _hit("high", 0.90)
+    mid = _hit("mid", 0.70)
+    low = RetrievedChunk(**{**low.__dict__, "text": "LOW_ONLY_TEXT " + ("a" * 80)})
+    high = RetrievedChunk(**{**high.__dict__, "text": "HIGH_ONLY_TEXT " + ("b" * 80)})
+    mid = RetrievedChunk(**{**mid.__dict__, "text": "MID_ONLY_TEXT " + ("c" * 80)})
+    monkeypatch.setattr(
+        ask_module,
+        "retrieve",
+        lambda *args, **kwargs: [low, high, mid],
+    )
+    fake = FakeCompleter("Apple reported net income of 132,175 [1].")
+    result = ask(
+        "What net income did Apple report?",
+        company="apple",
+        completer=fake,
+        context_chars=80,
+    )
+    assert result.dropped_chunks == 2
+    assert [hit.chunk_id for hit in result.retrieved] == ["high"]
+    prompt = fake.calls[0][1]["content"]
+    assert "HIGH_ONLY_TEXT" in prompt
+    assert "LOW_ONLY_TEXT" not in prompt
+    assert "MID_ONLY_TEXT" not in prompt
+
+
 def test_ask_uses_cosine_not_rank_for_confidence(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

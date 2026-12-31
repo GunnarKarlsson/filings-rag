@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from filings_rag.generate.ask import format_ask_result
 from filings_rag.generate.citations import (
     citation_snippet,
@@ -12,7 +14,11 @@ from filings_rag.generate.citations import (
 )
 from filings_rag.generate.model import AnswerSupport, AskResult
 from filings_rag.generate.plaintext import to_plain_text
-from filings_rag.generate.prompt import build_messages, format_excerpts
+from filings_rag.generate.prompt import (
+    build_messages,
+    fit_hits_to_budget,
+    format_excerpts,
+)
 from filings_rag.retrieve.model import RetrievedChunk
 
 
@@ -30,6 +36,33 @@ def _hit(n: int, *, text: str = "Net income was 100.") -> RetrievedChunk:
         sec_url="https://www.sec.gov/example.htm",
         fiscal_year=2026,
     )
+
+
+def test_tiny_budget_keeps_highest_score_chunk() -> None:
+    hits = [
+        _hit(0, text="low score chunk " + ("alpha " * 40)),
+        _hit(1, text="high score chunk " + ("bravo " * 40)),
+        _hit(2, text="mid score chunk " + ("charlie " * 40)),
+    ]
+    hits[0] = replace(hits[0], score=0.50)
+    hits[1] = replace(hits[1], score=0.90)
+    hits[2] = replace(hits[2], score=0.70)
+
+    kept, dropped = fit_hits_to_budget(hits, max_chars=80)
+    assert dropped == 2
+    assert len(kept) == 1
+    assert kept[0].chunk_id == hits[1].chunk_id
+    prompt = build_messages("What was Apple net income?", kept)[1]["content"]
+    assert "high score chunk" in prompt
+    assert "low score chunk" not in prompt
+    assert "mid score chunk" not in prompt
+
+
+def test_budget_keeps_one_chunk_even_when_it_exceeds_limit() -> None:
+    hits = [_hit(0, text="Net income 132,175 " + ("x" * 200))]
+    kept, dropped = fit_hits_to_budget(hits, max_chars=20)
+    assert dropped == 0
+    assert kept == hits
 
 
 def test_prompt_includes_numbered_excerpts_and_question() -> None:
