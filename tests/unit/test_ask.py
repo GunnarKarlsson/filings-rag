@@ -78,6 +78,9 @@ def test_ask_uses_retrieved_chunks_and_keeps_valid_citations() -> None:
     assert result.citations[0].company_key == "apple"
     retrieved_ids = {hit.chunk_id for hit in result.retrieved}
     assert result.citations[0].chunk_id in retrieved_ids
+    cited = next(hit for hit in result.retrieved if hit.chunk_id == result.citations[0].chunk_id)
+    assert result.citations[0].snippet
+    assert result.citations[0].snippet.rstrip("…") in " ".join(cited.text.split())
 
 
 def test_ask_section_filter_keeps_chunks_in_section() -> None:

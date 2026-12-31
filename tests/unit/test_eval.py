@@ -224,6 +224,7 @@ def test_citation_present_requires_retrieved_ids() -> None:
         sec_url=hit.sec_url,
         fiscal_year=hit.fiscal_year,
         score=hit.score,
+        snippet=hit.text,
     )
     grounded = AskResult(
         question="q",
@@ -259,6 +260,7 @@ def test_citation_present_requires_retrieved_ids() -> None:
                 sec_url=hit.sec_url,
                 fiscal_year=2026,
                 score=0.8,
+                snippet="Net income $ 132,175",
             ),
         ),
         retrieved=(hit,),

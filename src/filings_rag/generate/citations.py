@@ -8,6 +8,15 @@ from filings_rag.generate.model import Citation
 from filings_rag.retrieve.model import RetrievedChunk
 
 _CITATION_RE = re.compile(r"\[(\d+)\]")
+CITATION_SNIPPET_CHARS = 160
+
+
+def citation_snippet(text: str, *, limit: int = CITATION_SNIPPET_CHARS) -> str:
+    """Short prefix of a cited chunk, with whitespace collapsed for printing."""
+    collapsed = " ".join(text.split())
+    if len(collapsed) <= limit:
+        return collapsed
+    return collapsed[:limit].rstrip() + "…"
 
 
 def extract_citation_ids(answer: str) -> list[int]:
@@ -57,6 +66,7 @@ def citations_from_hits(
                 sec_url=hit.sec_url,
                 fiscal_year=hit.fiscal_year,
                 score=hit.score,
+                snippet=citation_snippet(hit.text),
             )
         )
     return tuple(out)

@@ -35,6 +35,7 @@ class Citation:
     sec_url: str
     fiscal_year: int | None
     score: float
+    snippet: str
 
 
 @dataclass(frozen=True)

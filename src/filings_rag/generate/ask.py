@@ -181,6 +181,8 @@ def format_ask_result(result: AskResult) -> str:
                 f"  [{citation.citation_id}] {name}{year}  "
                 f"{citation.section_id}  {citation.sec_url}"
             )
+            if citation.snippet:
+                lines.append(f"      {citation.snippet}")
         lines.append("")
     elif result.retrieved:
         lines.append("Retrieved excerpts (not cited):")

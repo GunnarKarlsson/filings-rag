@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from filings_rag.generate.ask import format_ask_result
 from filings_rag.generate.citations import (
+    citation_snippet,
     citations_from_hits,
     extract_citation_ids,
     strip_invalid_citations,
     valid_citation_ids,
 )
+from filings_rag.generate.model import AnswerSupport, AskResult
 from filings_rag.generate.plaintext import to_plain_text
 from filings_rag.generate.prompt import build_messages, format_excerpts
 from filings_rag.retrieve.model import RetrievedChunk
@@ -53,11 +56,40 @@ def test_citation_ids_must_come_from_retrieved_set() -> None:
 
 
 def test_citations_from_hits_maps_ids() -> None:
-    hits = (_hit(0), _hit(1))
+    hits = (_hit(0), _hit(1, text="Net income 132,175 for fiscal 2026."))
     citations = citations_from_hits([2], hits)
     assert len(citations) == 1
     assert citations[0].citation_id == 2
     assert citations[0].chunk_id == hits[1].chunk_id
+    assert citations[0].snippet == "Net income 132,175 for fiscal 2026."
+
+
+def test_citation_snippet_is_a_short_prefix() -> None:
+    text = "Net income 132,175. " + ("More filing text. " * 40)
+    snippet = citation_snippet(text, limit=40)
+    assert snippet.startswith("Net income 132,175.")
+    assert snippet.endswith("…")
+    assert len(snippet) <= 41
+
+
+def test_format_ask_result_includes_citation_snippet() -> None:
+    hits = (_hit(0, text="Total net sales 478,834"), _hit(1, text="Net income 132,175"))
+    citations = citations_from_hits([2], hits)
+    printed = format_ask_result(
+        AskResult(
+            question="What was Apple net income?",
+            answer="Apple reported net income of 132,175 [2].",
+            support=AnswerSupport.GROUNDED,
+            citations=citations,
+            retrieved=hits,
+            company_key="apple",
+            model="fake",
+        )
+    )
+    assert "Citations:" in printed
+    assert "fs_income" in printed
+    assert "https://www.sec.gov/example.htm" in printed
+    assert "Net income 132,175" in printed
 
 
 def test_to_plain_text_strips_markdown_and_html() -> None:
